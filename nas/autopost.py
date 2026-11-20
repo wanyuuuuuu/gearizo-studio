@@ -7,6 +7,8 @@ it re-encodes the final file from the NAS to what Meta accepts (see SPEC) and up
   - Facebook: a Page Reel scheduled by Meta for the exact time
   - Instagram Carousel (Post): when the version is pictures and "carousel" is ticked, the pictures go up as one
     carousel (one picture: a single photo post), made into JPEGs Instagram takes; the server publishes it at the time
+  - Facebook Story: a video (3-60 s) or up to 10 pictures (one story each), uploaded to the Page a few hours
+    before without publishing; Facebook can't schedule a story, so the server publishes it at the time
 If the item has a cover photo, Instagram gets it as the Reel cover (cover_url) and Facebook as the video's
 preferred thumbnail; a cover Meta refuses never stops the post itself.
 and records what happened in the "postjobs" collection so the app can show it.
@@ -357,17 +359,20 @@ def _even(x):
     return max(2, int(round(x / 2.0)) * 2)
 
 
-def to_jpeg(ff, src, out):
-    """src (JPEG, PNG or WebP, any size) -> out: a JPEG Instagram accepts. Returns a note if it had to pad."""
+def to_jpeg(ff, src, out, pad=True, width=1440):
+    """src (JPEG, PNG or WebP, any size) -> out: a JPEG Instagram accepts. Returns a note if it had to pad.
+    pad=False keeps the picture's own shape (Facebook Story)."""
     info = subprocess.run([ff, "-hide_banner", "-i", src], capture_output=True, text=True, timeout=120).stderr or ""
     m = IMG_RE.search(info)
     if not m:
         raise GraphError("couldn't read the picture %s" % os.path.basename(src))
     w, h = int(m.group(1)), int(m.group(2))
-    k = min(1.0, 1440.0 / w)
+    k = min(1.0, float(width) / w)
     sw, sh = _even(w * k), _even(h * k)
     cw, ch, note = sw, sh, ""
-    if sw / sh < 0.8:
+    if not pad:
+        pass
+    elif sw / sh < 0.8:
         cw, note = _even(sh * 0.8 + 1), "padded to 4:5"
     elif sw / sh > 1.91:
         ch, note = _even(sw / 1.91 + 1), "padded to 1.91:1"
@@ -479,6 +484,115 @@ def run_carousel(m, iid, it, versions, job, now, put, log):
     put("postjobs", iid, job)
 
 
+# ---------- Facebook Story (fbstory): a video or pictures on the Page's story ----------
+# Facebook publishes a story the moment it is finished and can't schedule one, so the Mac does the slow
+# part a few hours ahead -- the video is uploaded (video_stories start + upload, not finished), pictures as
+# unpublished Page photos -- and the server (notify, postdue) publishes it at the time. Stories take no
+# caption or link. Videos must run 3 to 60 seconds; each picture becomes its own story.
+FS_LEAD_MS = 3 * 3600 * 1000      # how far ahead the story is uploaded
+FS_PICS = 10
+FS_MIN_S, FS_MAX_S = 3.0, 60.0
+
+
+def fs_sig(it, ref):
+    raw = json.dumps([it.get("postAt", 0), ref], ensure_ascii=False)
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+def fs_video(m, src):
+    tok = m["page_token"]
+    r = g("POST", "/%s/video_stories" % m["page_id"], {"upload_phase": "start"}, tok)
+    vid = r["video_id"]
+    rupload(r.get("upload_url") or "https://rupload.facebook.com/video-upload/v27.0/%s" % vid, tok, src)
+    return vid
+
+
+def fs_photos(m, it, files, log):
+    ff = S.FFMPEG if S.FFMPEG and os.path.exists(S.FFMPEG) else shutil.which("ffmpeg")
+    if not ff:
+        raise GraphError("no ffmpeg on this computer to make the pictures into JPEGs")
+    tag = hashlib.sha1(str(it.get("code") or it.get("title") or "").encode("utf-8")).hexdigest()[:8]
+    made, stashed, ids = [], [], []
+    try:
+        for i, (where, ref, name) in enumerate(files[:FS_PICS]):
+            src = ref
+            if where == "storage":
+                src = os.path.join(S.DATA, "fs-src-%s-%d" % (tag, i))
+                with open(src, "wb") as f:
+                    f.write(_storage("GET", "object/%s/%s" % (BUCKET, ref), timeout=180))
+                made.append(src)
+            out = os.path.join(S.DATA, "fs-%s-%d.jpg" % (tag, i))
+            to_jpeg(ff, src, out, pad=False, width=1080)
+            made.append(out)
+            obj, link = stash(out, "image/jpeg", "jpg")
+            stashed.append(obj)
+            ids.append(g("POST", "/%s/photos" % m["page_id"], {"url": link, "published": "false"}, m["page_token"])["id"])
+        return ids
+    finally:
+        for obj in stashed:
+            unstash(obj)
+        for p in made:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+def run_fbstory(m, iid, it, versions, job, now, put, log):
+    """Uploads the Facebook Story ahead of its time; returns the (possibly new) job record."""
+    if "fbstory" not in it.get("platforms", []) or not m.get("page_id"):
+        return job
+    at = it.get("postAt") or 0
+    if it.get("status") != "scheduled" or not (now + 2 * 60 * 1000 < at < now + FS_LEAD_MS):
+        return job
+    pics = picture_post(iid, it, versions)
+    if pics:
+        v = picture_version(iid, it, versions)
+        files = carousel_files(v or {})
+        if not files:
+            return job
+        ref = [(v or {}).get("n"), [f[1] for f in files[:FS_PICS]]]
+    else:
+        path = final_file(iid, it, versions)
+        if not path:
+            return job   # the main pass already reports a missing video
+        ref = path
+    s = fs_sig(it, ref)
+    job = job or {"item": iid}
+    c = job.get("fbstory") or {}
+    if c.get("sig") == s and (c.get("state") in ("uploaded", "posted") or
+                              (c.get("state") == "failed" and c.get("tries", 0) >= MAX_TRIES)):
+        return job
+    if c.get("state") == "posted":
+        return job       # already on the story; never post it twice
+    tries = c.get("tries", 0) + 1 if c.get("sig") == s and c.get("state") == "failed" else 1
+    src = None
+    try:
+        if pics:
+            ids = fs_photos(m, it, files, log)
+            job["fbstory"] = {"state": "uploaded", "kind": "photo", "photos": ids, "sig": s, "at": now}
+            log("autopost: Facebook Story ready for %s (%d picture%s)" % (it.get("title"), len(ids), "" if len(ids) == 1 else "s"))
+        else:
+            src = encode(path, log)
+            ff = S.FFMPEG if S.FFMPEG and os.path.exists(S.FFMPEG) else shutil.which("ffmpeg")
+            secs = duration(ff, src) if ff else None
+            if secs is not None and not (FS_MIN_S <= secs <= FS_MAX_S + 0.5):
+                raise GraphError("Facebook Story takes videos of 3 to 60 seconds; this one runs %.0f s" % secs)
+            job["fbstory"] = {"state": "uploaded", "kind": "video", "video": fs_video(m, src), "sig": s, "at": now}
+            log("autopost: Facebook Story ready for %s (video)" % it.get("title"))
+    except Exception as e:
+        job["fbstory"] = {"state": "failed", "error": str(e)[:300], "sig": s, "tries": tries, "at": now}
+        log("autopost: Facebook Story failed for %s: %s" % (it.get("title"), e))
+    finally:
+        if src and src != ref:
+            try:
+                os.remove(src)
+            except OSError:
+                pass
+    put("postjobs", iid, job)
+    return job
+
+
 def run(api, docs, put, log, items, versions):
     try:
         rows = api("GET", "/rest/v1/social_meta?id=eq.1&select=page_id,ig_id,page_token,user_token") or []
@@ -490,6 +604,12 @@ def run(api, docs, put, log, items, versions):
     jobs = docs("postjobs")
     now = int(time.time() * 1000)
     for iid, it in items.items():
+        try:
+            j = run_fbstory(m, iid, it, versions, jobs.get(iid), now, put, log)
+            if j is not None:
+                jobs[iid] = j
+        except Exception as e:
+            log("autopost: Facebook Story of %s: %s" % (it.get("title"), e))
         if picture_post(iid, it, versions):
             try:
                 run_carousel(m, iid, it, versions, jobs.get(iid), now, put, log)   # pictures: IG carousel, if ticked

@@ -535,6 +535,38 @@ async function postDue() {
         }
       } catch (e) { job[key] = { ...job[key], state: "failed", error: errText(e), at: now }; changed = true; }
     }
+    // Facebook Story: uploaded ahead by the Mac, published now (Facebook can't schedule a story).
+    if (linked && pl.includes("fbstory") && job.fbstory?.state === "uploaded" && m.page_id) {
+      const fs = job.fbstory, late = now - Number(d.postAt) > 30 * 60000;
+      try {
+        if (fs.kind === "video") {
+          const st = (await graph("/" + fs.video, { fields: "status" }, m.page_token)).status || {};
+          const vs = st.video_status, proc = st.processing_phase?.status;
+          if (vs === "ready" || proc === "complete") {
+            const r = await graph("/" + m.page_id + "/video_stories", { upload_phase: "finish", video_id: fs.video }, m.page_token, "POST");
+            job.fbstory = { ...fs, state: "posted", post: String(r.post_id || ""), at: now }; changed = true;
+          } else if (vs === "error" || vs === "expired" || proc === "error" || late) {
+            job.fbstory = { ...fs, state: "failed", error: vs === "expired" ? "Facebook let the uploaded story video expire" :
+              st.processing_phase?.error?.message || (late ? "Facebook was still processing the story video" : "Facebook couldn't use the story video"), at: now }; changed = true;
+          }
+        } else {
+          const posts: string[] = [...(fs.posts || [])];
+          for (const ph of (fs.photos || []).slice(posts.length)) {
+            const r = await graph("/" + m.page_id + "/photo_stories", { photo_id: String(ph) }, m.page_token, "POST");
+            posts.push(String(r.post_id || ""));
+          }
+          job.fbstory = { ...fs, state: "posted", posts, at: now }; changed = true;
+        }
+        if (job.fbstory.state === "posted") {
+          try {   // the story's own link, for the app; optional
+            const want = new Set([job.fbstory.post, ...(job.fbstory.posts || [])].filter(Boolean));
+            const list = (await graph("/" + m.page_id + "/stories", { since: String(Math.floor(now / 1000) - 3600) }, m.page_token)).data || [];
+            const hit = list.find((x: any) => want.has(String(x.post_id)));
+            if (hit?.url) job.fbstory.permalink = hit.url;
+          } catch (_) { /* link is optional */ }
+        }
+      } catch (e) { job.fbstory = { ...job.fbstory, state: "failed", error: errText(e), at: now }; changed = true; }
+    }
     if (linked && pl.includes("fb") && job.fb?.state === "scheduled") {
       let link = "";
       try { const v = await graph("/" + job.fb.video, { fields: "permalink_url" }, m.page_token); link = v.permalink_url ? (String(v.permalink_url).startsWith("http") ? v.permalink_url : "https://www.facebook.com" + v.permalink_url) : ""; } catch (_) { /* optional */ }
@@ -543,10 +575,10 @@ async function postDue() {
     if (changed) await sb.from("docs").upsert({ collection: "postjobs", id: r.id, data: job });
     const tts = pl.filter((p) => TT_SLOTS[p]);
     if (tts.length && jr) await ttFollow(r.id, job, tts);
-    if (job.ig?.state === "uploaded" || job.carousel?.state === "uploaded") continue;   // Instagram still processing: try again next minute
+    if (job.ig?.state === "uploaded" || job.carousel?.state === "uploaded" || job.fbstory?.state === "uploaded") continue;   // Instagram still processing: try again next minute
     const done = (p: string) => (p === "reel" && job.ig?.state === "posted") || (p === "carousel" && job.carousel?.state === "posted") ||
       (p === "fb" && job.fb?.state === "posted") || (!!TT_SLOTS[p] && job[p]?.state === "posted") ||
-      (p === "story" && Number(d.storyAt) > 0);   // the Story is reshared by hand and marked in the app
+      (p === "story" && Number(d.storyAt) > 0) || (p === "fbstory" && job.fbstory?.state === "posted");   // the Story is reshared by hand and marked in the app
     const left = pl.filter((p) => !done(p));
     if (pl.length && !left.length) {
       const link = job.ig?.permalink || job.carousel?.permalink || job.fb?.permalink || "";
@@ -560,9 +592,11 @@ async function postDue() {
     if (job.ig?.state === "failed") fails.push("Instagram: " + job.ig.error);
     if (job.fb?.state === "failed") fails.push("Facebook: " + job.fb.error);
     if (job.carousel?.state === "failed") fails.push("Instagram carousel: " + job.carousel.error);
+    if (job.fbstory?.state === "failed") fails.push("Facebook Story: " + job.fbstory.error);
     for (const s of tts) if (job[s]?.state === "failed") fails.push(TT_SLOTS[s] + ": " + job[s].error);
     if (linked && !fails.length && left.some((p) => AUTO.includes(p))) fails.push("the video wasn't uploaded in time (is the Mac on and the NAS connected?)");
     else if (linked && !fails.length && left.includes("carousel") && !job.carousel) fails.push("the pictures weren't sent to Instagram in time (is the Mac on?)");
+    else if (linked && !fails.length && left.includes("fbstory") && !job.fbstory) fails.push("the Facebook Story wasn't uploaded in time (is the Mac on?)");
     const auto = pl.filter(done).map((p) => PLAT[p] || p);
     const title = (d.code ? d.code + " " : "") + (d.title || "a video");
     const where = (p: string) => (PLAT[p] || p) + (TT_SLOTS[p] && ["sent", "inbox"].includes(job[p]?.state) ? " (it's in your TikTok drafts)" : "") +

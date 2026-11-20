@@ -1210,11 +1210,12 @@ function renderPublish(){
     // IG Story: Instagram's API can't add a link sticker, so the post is reshared to the Story by hand.
     if(p==="story") return '<span class="apl '+(it.storyAt?"posted":"man")+'" title="'+(it.storyAt?"Reshared to the Story":"After the post goes out, reshare it to the Story and add the link sticker")+'">'+esc(nm)+' · '+(it.storyAt?"Shared ✓":"Reshare")+'</span>';
     // Pictures ticked for IG Carousel go up by themselves; anywhere else pictures are posted by hand.
-    const car=p==="carousel"&&pics&&autoOn;
-    if(!car&&(!autoOn||!AUTO_P.includes(p)||pics)) return '<span class="apl man" title="'+(pics?"Pictures go up by themselves only as an IG Carousel; post this one yourself":p==="carousel"?"IG Carousel posts pictures; this one is a video":"Post this one yourself")+'">'+esc(nm)+' · You</span>';
-    const j=(p==="reel"?job.ig:p==="carousel"?job.carousel:job.fb)||{}, st=j.state;
+    // FB Story goes up by itself for videos and pictures alike.
+    const car=autoOn&&(p==="carousel"&&pics||p==="fbstory");
+    if(!car&&(!autoOn||!AUTO_P.includes(p)||pics)) return '<span class="apl man" title="'+(pics?"Pictures go up by themselves only as an IG Carousel or FB Story; post this one yourself":p==="carousel"?"IG Carousel posts pictures; this one is a video":"Post this one yourself")+'">'+esc(nm)+' · You</span>';
+    const j=(p==="reel"?job.ig:p==="carousel"?job.carousel:p==="fbstory"?job.fbstory:job.fb)||{}, st=j.state;
     const lab=st==="posted"?"Posted ✓":st==="uploaded"||st==="scheduled"?"Ready ✓":st==="failed"?"Failed":"Auto";
-    return '<span class="apl '+(st||"auto")+'" title="'+esc(st==="failed"?(j.error||""):st==="uploaded"||st==="scheduled"?"Uploaded, goes out at the time":"Uploads up to a day before")+'">'+esc(nm)+' · '+lab+'</span>';
+    return '<span class="apl '+(st||"auto")+'" title="'+esc(st==="failed"?(j.error||""):st==="uploaded"||st==="scheduled"?"Uploaded, goes out at the time":p==="fbstory"?"Uploads 3 hours before; videos of 3 to 60 seconds, or up to 10 pictures":"Uploads up to a day before")+'">'+esc(nm)+' · '+lab+'</span>';
   }).join("")+'</div>'+(autoOn&&job.error==="nofile"?'<p class="waitnote pubnote">Final video not found on the NAS.</p>':"");
   if(tt&&["approved","scheduled"].includes(it.status)){
     const cv=it.cover;
