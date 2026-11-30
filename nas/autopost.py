@@ -150,8 +150,40 @@ def picture_post(item_id, it, versions):
         or (bool(v.get("link")) and os.path.isdir(v["link"]))
 
 
+APP_VIDEO_KEEP_S = 2 * 86400       # copies of app-uploaded videos are kept this long, then removed
+
+
+def app_video(v):
+    """A video added in the app (from a phone, no NAS file) lives in the studio's storage bucket: a copy is
+    fetched once into the job's data folder and reused. Returns its path, or None."""
+    m = re.search(r"/_blob/([A-Za-z0-9_-]{8,64})", str(v.get("asset") or ""))
+    if not m or not str(v.get("assetType") or "video/").startswith("video/"):
+        return None
+    out = os.path.join(S.DATA, "app-%s.mp4" % m.group(1))
+    if not (os.path.isfile(out) and os.path.getsize(out) > 0):
+        data = _storage("GET", "object/%s/%s" % (BUCKET, m.group(1)), timeout=600)
+        if not data:
+            return None
+        tmp = out + ".part"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, out)
+    return out
+
+
+def tidy_app_videos():
+    try:
+        for n in os.listdir(S.DATA):
+            p = os.path.join(S.DATA, n)
+            if n.startswith("app-") and time.time() - os.path.getmtime(p) > APP_VIDEO_KEEP_S:
+                os.remove(p)
+    except OSError:
+        pass
+
+
 def final_file(item_id, it, versions, tiktok=False):
-    """The approved version's video on the NAS. For TikTok, its TikTok copy (own end card) when it has one."""
+    """The approved version's video on the NAS (for TikTok, its TikTok copy with its own end card when it has
+    one), or, when it was added in the app without a NAS file (from a phone), the copy in the studio's storage."""
     mine = [v for v in versions.values() if v.get("item") == item_id]
     if not mine:
         return None
@@ -162,7 +194,12 @@ def final_file(item_id, it, versions, tiktok=False):
         if tl.startswith("/Volumes/") and os.path.isfile(tl):
             return tl
     link = v.get("link") or ""
-    return link if link.startswith("/Volumes/") and os.path.isfile(link) else None
+    if link.startswith("/Volumes/") and os.path.isfile(link):
+        return link
+    try:
+        return app_video(v)
+    except Exception:
+        return None
 
 
 # Instagram's direct (resumable) upload processes the video inside the upload request and gives up
@@ -603,6 +640,7 @@ def run(api, docs, put, log, items, versions):
         return
     jobs = docs("postjobs")
     now = int(time.time() * 1000)
+    tidy_app_videos()
     for iid, it in items.items():
         try:
             j = run_fbstory(m, iid, it, versions, jobs.get(iid), now, put, log)
