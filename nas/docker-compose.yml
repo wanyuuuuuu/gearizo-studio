@@ -1,13 +1,52 @@
-# On the UGREEN NAS: Docker app > Project > Create, paste this file, adjust the two left-hand paths.
+# Gearizo auto-post on the UGREEN NAS (always on), so scheduled posts don't need the Mac.
+# UGOS Pro > Docker > Project > Create: paste this file, then change only the two LEFT-hand paths below.
+#
+# The container fetches the studio's code from GitHub itself (and checks for updates every hour), so a new
+# version pushed to GitHub reaches the NAS without copying anything. The settings file with the secret key
+# stays in the private folder on the NAS and is never in git.
 services:
-  gearizo-nas:
-    build: .
-    container_name: gearizo-nas
+  gearizo-post:
+    image: python:3.12-slim
+    container_name: gearizo-post
     restart: unless-stopped
     volumes:
-      # left side: the "Marketing Content" shared folder on the NAS (check its real path in the Files app)
-      - /volume1/Marketing Content:/Volumes/Marketing Content
-      # left side: a folder on the NAS holding gearizo.json (copy config.example.json, fill it in, keep it private)
+      # LEFT side: the "Marketing Content" shared folder on the NAS (in the Files app: right-click > Properties for its path).
+      # The right side must stay exactly like this: the studio stores video paths as the Mac sees them.
+      # ":ro" = read only: posting only reads the videos, it never changes anything on the share.
+      - /volume1/Marketing Content:/Volumes/Marketing Content:ro
+      # LEFT side: a private folder on the NAS holding gearizo.json (see README); logs and the code copy go here too.
       - /volume1/docker/gearizo:/config
     environment:
       - GEARIZO_CONFIG=/config/gearizo.json
+      - TZ=Asia/Kuala_Lumpur
+      - GZ_REPO=https://github.com/wanyuuuuuu/gearizo-studio.git
+      - GZ_AUTO_UPDATE=1
+    entrypoint:
+      - sh
+      - -c
+      - |
+        need=""
+        command -v ffmpeg >/dev/null || need="$$need ffmpeg"
+        command -v git >/dev/null || need="$$need git"
+        [ -f /usr/share/zoneinfo/Asia/Kuala_Lumpur ] || need="$$need tzdata"
+        if [ -n "$$need" ]; then
+          echo "installing$$need (first start only)"
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends $$need ca-certificates >/dev/null || exit 1
+        fi
+        CODE=/config/code
+        if [ ! -d "$$CODE/.git" ]; then
+          rm -rf "$$CODE" && git clone -q --depth 1 "$$GZ_REPO" "$$CODE" || exit 1
+        fi
+        last=$$(date +%s)
+        while true; do
+          now=$$(date +%s)
+          if [ "$$GZ_AUTO_UPDATE" = "1" ] && [ $$((now - last)) -ge 3600 ]; then
+            if git -C "$$CODE" fetch -q --depth 1 origin main && git -C "$$CODE" reset -q --hard origin/main; then
+              last=$$now
+            else
+              echo "$$(date '+%F %T') couldn't fetch the code from GitHub, using the copy already here"
+            fi
+          fi
+          python3 "$$CODE/nas/post_job.py"
+          sleep 180
+        done

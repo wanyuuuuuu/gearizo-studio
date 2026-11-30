@@ -33,11 +33,18 @@ Settings live in a private JSON file on the computer that runs the job (see `set
    Application) and point the LaunchAgent at it; approve the network-volume prompt once.
 4. The NAS share must stay mounted at `/Volumes/Marketing Content`.
 
-## On the NAS (Docker)
+## On the NAS (Docker): auto-posting that doesn't need the Mac
+`post_job.py` runs only the posting part (autopost, tiktok, stats) every 3 minutes in a container on the NAS.
+The Mac keeps everything else (Checking, previews, scripts, voice-overs, renders) with `"autopost": false`.
 1. UGOS Pro > App Center > install **Docker**.
-2. Copy this folder to the NAS (e.g. `/volume1/docker/gearizo-nas`) and a filled-in `gearizo.json` to `/volume1/docker/gearizo`.
-3. Docker > Project > Create from this folder's `docker-compose.yml`; fix the two left-hand paths; start it.
-4. Logs: the container's log view (or `sync.log` in the data folder).
+2. Make a private folder on the NAS, e.g. `docker/gearizo`. Put `gearizo.json` in it: a copy of the Mac's
+   `~/.gearizo-secrets/supabase.json` with `"dataDir": "/config/data"`, `"ffmpeg": ""`, `"sync": false`,
+   `"autopost": true` (keep `"nasRoot": "/Volumes/Marketing Content"`).
+3. On the Mac, set `"autopost": false` in `~/.gearizo-secrets/supabase.json` **first**, so the two never post together.
+4. Docker > Project > Create: paste `docker-compose.yml`, fix the two left-hand paths, start it.
+   The first start installs ffmpeg and git and fetches the code from GitHub (a few minutes); after that it
+   checks GitHub for a new version every hour by itself.
+5. Logs: the container's log view, or `data/sync.log` in the private folder.
 
 ## Other pieces
 - App: `index.html`, `app.js`, `runtime.js` (GitHub Pages). Server: `supabase/functions/notify/index.ts` (paste into
