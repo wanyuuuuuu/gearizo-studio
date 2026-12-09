@@ -14,7 +14,7 @@ insert into docs (collection, id, data) values (
   jsonb_build_object(
     'voice',
     E'Open on a problem a Malaysian driver actually has. First line, no wind-up.\n'
-    'Short sentences. No hype words. One emoji at most, usually none.\n'
+    'Short sentences. No hype words.\n'
     'Say the product name once, plainly. Gearizo is an officially authorised distributor\n'
     'of Michelin Lifestyle accessories — never imply Michelin made the vehicle or its\n'
     'parts, and make no tyre-performance claims.\n'
@@ -26,6 +26,12 @@ insert into docs (collection, id, data) values (
     'End with one clear next step: what to check, or where to buy.\n'
     'Never state a price, a discount or promo terms.',
 
+    'emoji', '2 to 4 emoji that fit what is said, at the start of a line or after the point they illustrate; never several in a row.',
+
+    -- always added; the AI then adds 4 to 6 tags that fit each video
+    'brandTags', '#Gearizo #MichelinLifestyle',
+
+    -- used only when the AI's own tags can't be read
     'hashtags', jsonb_build_object(
       'en',       '#Gearizo #MichelinLifestyle #CarAccessories #CarCareMY #Malaysia',
       'manglish', '#Gearizo #MichelinLifestyle #KeretaMalaysia #CarAccessoriesMY #TipsKereta',

@@ -382,7 +382,7 @@ const CAP_LANG: Record<string, string> = { en: "English", manglish: "Manglish", 
 // collection 'settings', id 'caption' and keys { voice, hashtags } — see supabase/caption.sql.
 const CAP_VOICE = [
   "Open on a problem a Malaysian driver actually has. First line, no wind-up.",
-  "Short sentences. No hype words. One emoji at most, usually none.",
+  "Short sentences. No hype words.",
   "Say the product name once, plainly. Gearizo is an officially authorised distributor of",
   "Michelin Lifestyle accessories — never imply Michelin made the vehicle or its parts, and",
   "make no tyre-performance claims.",
@@ -395,6 +395,14 @@ const CAP_VOICE = [
   "Never state a price, a discount or promo terms.",
 ].join("\n");
 
+// How emoji are used. Kept apart from the voice so an older voice saved in settings (which said
+// "one emoji at most") can't switch them off; settings 'caption' key "emoji" overrides this text.
+const CAP_EMOJI = "Use 2 to 4 emoji that fit what is said (🚗 🔋 🛞 ✈️ 🎁 ✅ 👉 and the like): at the start of a line " +
+  "or right after the point they illustrate, never several in a row, never in place of a word.";
+
+// Always on every caption, then the AI adds tags that fit this video. Settings key "brandTags" overrides.
+const CAP_BRAND_TAGS = "#Gearizo #MichelinLifestyle";
+// Used only when the AI's own tags can't be read. Settings key "hashtags" (per language) overrides.
 const CAP_TAGS: Record<string, string> = {
   en: "#Gearizo #MichelinLifestyle #CarAccessories #CarCareMY #Malaysia",
   manglish: "#Gearizo #MichelinLifestyle #KeretaMalaysia #CarAccessoriesMY #TipsKereta",
@@ -454,6 +462,34 @@ async function askAI(ai: { name: string; key: string }, prompt: string): Promise
     return { error: "Couldn't reach " + who + ": " + errText(e) };
   }
 }
+// The tags the AI suggests, cleaned: one word each (letters, digits, _ in any script), no repeats
+// (any case), none of the brand tags again, at most `max`.
+function cleanTags(raw: unknown, brand: string[], max: number): string[] {
+  const list = Array.isArray(raw) ? raw : String(raw || "").split(/[\s,]+/);
+  const seen = new Set(brand.map((t) => t.toLowerCase()));
+  const out: string[] = [];
+  for (const r of list) {
+    const t = "#" + String(r || "").trim().replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "");
+    if (t.length < 3 || t.length > 40 || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+// The AI answers {"caption": "...", "hashtags": [...]}; a model that wraps it in ``` or adds a word
+// around it still parses. Anything else is taken as the caption alone.
+function readCaptionReply(text: string): { caption: string; hashtags: unknown } {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (m) {
+    try {
+      const j = JSON.parse(m[0]);
+      if (typeof j.caption === "string") return { caption: j.caption, hashtags: j.hashtags };
+    } catch (_) { /* not JSON after all */ }
+  }
+  return { caption: text, hashtags: null };
+}
+
 async function writeCaption(body: any) {
   const ai = captionAI();
   if (!ai) return { error: "Caption writing isn't set up yet: add OPENAI_API_KEY (or ANTHROPIC_API_KEY) in Supabase secrets." };
@@ -466,14 +502,21 @@ async function writeCaption(body: any) {
   // Write to the tightest limit among the chosen platforms, so one caption fits everywhere it goes.
   const limit = pl.length ? Math.min(...pl.map((p) => CAP_LIMIT[p])) : CAP_LIMIT.reel;
 
-  let voice = CAP_VOICE, tags = CAP_TAGS[lang] || CAP_TAGS.en;
+  let voice = CAP_VOICE, fallback = CAP_TAGS[lang] || CAP_TAGS.en, emoji = CAP_EMOJI, brandRaw = CAP_BRAND_TAGS;
   const { data: st } = await sb.from("docs").select("data").eq("collection", "settings").eq("id", "caption").maybeSingle();
   const s: any = st?.data || {};
   if (typeof s.voice === "string" && s.voice.trim()) voice = s.voice.trim();
-  if (s.hashtags && typeof s.hashtags[lang] === "string") tags = s.hashtags[lang];
+  // The first saved voice (supabase/caption.sql) limited emoji to one; the emoji rule below now decides.
+  voice = voice.replace(/\s*One emoji at most, usually none\.?/i, "");
+  if (typeof s.emoji === "string" && s.emoji.trim()) emoji = s.emoji.trim();
+  if (s.hashtags && typeof s.hashtags[lang] === "string") fallback = s.hashtags[lang];
+  if (typeof s.brandTags === "string") brandRaw = s.brandTags;
+  const brand = cleanTags(brandRaw, [], 5);
 
-  const budget = Math.max(120, limit - tags.length - 2);
-  const current = String(body.current || "").trim();
+  const TOPIC_MAX = 6;
+  const budget = Math.max(120, limit - (brand.join(" ").length + TOPIC_MAX * 22) - 2);
+  // On a rewrite the box holds the old caption with its hashtags: keep the words, let the tags be new.
+  const current = String(body.current || "").replace(/(\s*#[\p{L}\p{N}_]+)+\s*$/u, "").trim();
   const steer = String(body.steer || "").trim();
 
   const prompt = [
@@ -484,21 +527,35 @@ async function writeCaption(body: any) {
     body.notes ? "NOTES FROM THE PLANNER: " + String(body.notes).slice(0, 2000) : "",
     pl.length ? "GOING TO: " + pl.map((p) => PLAT[p] || p).join(", ") : "",
     "LANGUAGE: " + CAP_LANG[lang],
-    "LENGTH: at most " + budget + " characters. Hashtags are added separately — write none.",
+    "LENGTH: the caption at most " + budget + " characters, hashtags not counted.",
     "",
     "HOUSE VOICE:",
     voice,
     "",
-    current ? "REWRITE THIS, keeping what works:\n" + current.slice(0, 4000) + "\n" : "",
+    "EMOJI: " + emoji,
+    "",
+    "HASHTAGS: suggest 4 to 6 that fit THIS video: the product and what it does, the problem or moment it",
+    "solves, the occasion or season if there is one, and what Malaysian drivers actually search, in the",
+    "caption's language or English. Mix one or two broad tags with specific ones. Not these, they are added",
+    "anyway: " + brand.join(" ") + ". No spam tags (#follow, #like4like, #viral, #fyp).",
+    "",
+    current ? "REWRITE THIS, keeping what works (new hashtags):\n" + current.slice(0, 4000) + "\n" : "",
     steer ? "THE PERSON ASKS: " + steer.slice(0, 500) + "\n" : "",
-    "Return only the caption text. No preamble, no quotation marks, no hashtags, no explanation.",
+    "Answer with JSON only, no code fence: {\"caption\": \"the caption, no hashtags in it\", \"hashtags\": [\"#Tag\", ...]}",
   ].filter(Boolean).join("\n");
 
   const got = await askAI(ai, prompt);
   if (got.error) return { error: got.error };
-  let text = (got.text || "").replace(/^["“”']+|["“”']+$/g, "").trim();
+  const reply = readCaptionReply(got.text || "");
+  // Tags the AI left inside the caption move to the tag list, so nothing appears twice.
+  const inline = reply.caption.match(/#[\p{L}\p{N}_]+/gu) || [];
+  let text = reply.caption.replace(/(\s*#[\p{L}\p{N}_]+)+\s*$/u, "").replace(/^["“”']+|["“”']+$/g, "").trim();
   if (!text) return { error: "The AI came back empty. Try again." };
   if (text.length > budget) text = text.slice(0, budget).trimEnd();
+  let topic = cleanTags([...(Array.isArray(reply.hashtags) ? reply.hashtags : []), ...inline], brand, TOPIC_MAX);
+  if (!topic.length) topic = cleanTags(fallback, brand, TOPIC_MAX);   // the AI gave none we could use
+  let tags = [...brand, ...topic].join(" ");
+  while (text.length + tags.length + 2 > limit && topic.length > 1) { topic = topic.slice(0, -1); tags = [...brand, ...topic].join(" "); }
 
   return { caption: text, hashtags: tags, combined: text + "\n\n" + tags, limit, used: text.length + tags.length + 2, lang };
 }
