@@ -32,6 +32,10 @@ Settings live in a private JSON file on the computer that runs the job (see `set
    the command in a small app (Script Editor: `do shell script "python3 ~/gearizo-nas/nas_sync.py"`, save as
    Application) and point the LaunchAgent at it; approve the network-volume prompt once.
 4. The NAS share must stay mounted at `/Volumes/Marketing Content`.
+5. Updates arrive by themselves: `self_update.py` checks `main` on GitHub every 10 minutes, checks the Python
+   compiles, and copies the job files in (log line `self-update: now at …` in `sync.log`). So a change to the job
+   only needs to be pushed to `main`; nobody has to copy files on the Mac. Put a file named `NO_AUTO_UPDATE` next
+   to `nas_sync.py` to stop it. (`speech.swift` / GearizoSpeech.app is still built by hand.)
 
 ## On the NAS (Docker): auto-posting that doesn't need the Mac
 `post_job.py` runs only the posting part (autopost, tiktok, stats) every 3 minutes in a container on the NAS.
