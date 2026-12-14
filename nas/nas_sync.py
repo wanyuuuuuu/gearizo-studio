@@ -594,8 +594,16 @@ def run():
 
 
 if __name__ == "__main__":
+    failed = False
     try:
         run()
     except Exception:
         log("ERROR " + traceback.format_exc().strip().replace("\n", " | "))
+        failed = True
+    try:   # pick up what was pushed to GitHub (see self_update.py)
+        import self_update
+        self_update.run(log)
+    except Exception:
+        log("self-update ERROR " + traceback.format_exc().strip().replace("\n", " | "))
+    if failed:
         sys.exit(1)
