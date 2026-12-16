@@ -829,6 +829,13 @@ body{font-size:14.5px;letter-spacing:-.006em}
 .rolechip::before{width:10px;height:10px}
 
 /* Filters row */
+.brandsw{display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.85),0 1px 2px rgba(20,26,32,.05);border-radius:999px;padding:3px}
+.brandsw button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.brandsw button i{width:8px;height:8px;border-radius:50%;background:var(--b)}
+.brandsw button b{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--pink);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.brandsw button[aria-pressed=true]{background:var(--ink);color:#fff}
+.btag{display:inline-block;vertical-align:1px;margin-right:5px;padding:1px 5px;border-radius:5px;background:var(--b);color:#fff;font-size:10px;font-weight:700;letter-spacing:.03em;line-height:1.4}
+@media (max-width:720px){ .brandsw button{padding:5px 9px;font-size:12px} }
 .fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px}
 .fchip{background:#fff;border:0;box-shadow:var(--hair);padding:6px 13px 6px 10px;font-size:12.5px;font-weight:500}
 .fchip[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--c);background:color-mix(in srgb,var(--c) 9%,#fff)}
@@ -1857,6 +1864,7 @@ dialog#temple::backdrop{background:#2A0A0B}
       <button class="btn" id="todayBtn">Today</button>
       <button class="btn icon" id="next" aria-label="Next month">›</button>
       <button class="btn icon" id="gzBell" type="button" hidden aria-pressed="false" title="Turn on alerts for this device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9"/><path d="M10 19.5a2 2 0 0 0 4 0"/></svg></button>
+      <div class="brandsw" id="brandSw" role="group" aria-label="Brand" hidden></div>
       <button class="btn rolechip" id="roleBtn" type="button" hidden>Role</button>
       <button class="btn primary" id="newBtn">New item</button>
     </div>
@@ -1969,6 +1977,7 @@ dialog#temple::backdrop{background:#2A0A0B}
       <section id="pPlan" role="tabpanel" aria-labelledby="tPlan">
         <div class="formgrid">
           <div class="f"><span class="lab">Type</span><div class="toggles" id="fType" role="radiogroup" aria-label="Type"><label><input type="radio" name="itype" value="video"><span>Video</span></label><label><input type="radio" name="itype" value="design"><span>Design</span></label></div></div>
+          <div class="f" id="fBrandWrap" hidden><label for="fBrand">Brand</label><select id="fBrand"><option value="mll">MLL (GZ codes)</option><option value="hofmann">Hofmann (HF codes)</option></select></div>
           <div class="f" id="fTeamWrap"><label for="fTeam">Team</label><select id="fTeam"><option value="marketing">Marketing</option><option value="ecomm">E-commerce</option><option value="both">E-com &amp; Marketing</option></select></div>
           <div class="f"><label for="fSeries">Series</label><select id="fSeries"></select></div>
           <div class="f"><label for="fStatus">Status</label><select id="fStatus"></select></div>

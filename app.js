@@ -15,11 +15,19 @@ const STATUSES=[
 ];
 const PLATFORMS=[
   {id:"reel",name:"Instagram Reels",s:"IG Reels",g:"ig"},{id:"story",name:"Instagram Story",s:"IG Story",g:"ig"},{id:"carousel",name:"Instagram Carousel (post)",s:"IG Carousel (Post)",g:"ig"},
-  {id:"tt_gz",name:"TikTok Main · @gearizo",s:"TT Main",g:"tt"},{id:"tt_my",name:"TikTok CN · @gearizomy",s:"TT CN",g:"tt"},{id:"tt_sg",name:"TikTok SG · @gearizo.sg",s:"TT SG",g:"tt"},
+  {id:"tt_gz",name:"TikTok Main · @gearizo",s:"TT Main",g:"tt",brand:"mll"},{id:"tt_my",name:"TikTok CN · @gearizomy",s:"TT CN",g:"tt",brand:"mll"},{id:"tt_sg",name:"TikTok SG · @gearizo.sg",s:"TT SG",g:"tt",brand:"mll"},
+  {id:"tt_hf",name:"TikTok · Hofmann",s:"TT Hofmann",g:"tt",brand:"hofmann"},
   {id:"fb",name:"Facebook Page",s:"FB Page",g:"fb"},{id:"fbstory",name:"Facebook Story",s:"FB Story",g:"fb"},
   {id:"tiktok",name:"TikTok",s:"TikTok",legacy:1},{id:"shop",name:"Shopee / Lazada",s:"Shop"},
   {id:"shopee",name:"Shopee",s:"Shopee"},{id:"lazada",name:"Lazada",s:"Lazada"},{id:"web",name:"Website",s:"Website"}
 ];
+/* Brands. Trial: only the owner sees brands; everyone else sees MLL items only, exactly as before.
+   Set BRANDS_FOR_ALL to true to open it to the whole team. */
+const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
+const bMap=Object.fromEntries(BRANDS.map(b=>[b.id,b]));
+const BRANDS_FOR_ALL=false;
+const BRAND_KEY="gearizo-brand-v1";
+let brandF="mll"; try{ const b=localStorage.getItem(BRAND_KEY); if(b===""||bMap[b]) brandF=b }catch(e){}
 const LANGS=[{id:"en",name:"English"},{id:"manglish",name:"Manglish"},{id:"bm",name:"BM"},{id:"zh",name:"中文"}];
 const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOW=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -92,6 +100,7 @@ function normalize(id,d){
     product:String(d.product||""),
     kind:d.kind==="ai"||d.kind==="real"?d.kind:"",
     team:["ecomm","both"].includes(d.team)?d.team:"marketing",
+    brand:bMap[d.brand]?d.brand:"mll",
     type:d.type==="design"?"design":"video",
     sizes:Array.isArray(d.sizes)?d.sizes.filter(x=>typeof x==="string").slice(0,12):[],
     sizeNote:String(d.sizeNote||"").slice(0,300),
@@ -107,11 +116,12 @@ function normalize(id,d){
     storyLink:/^https?:\/\/\S+$/i.test(String(d.storyLink||""))?String(d.storyLink).slice(0,500):"", storyAt:Number(d.storyAt)||0, storyBy:String(d.storyBy||""),
     storyProduct:/^[a-z0-9][a-z0-9-]{0,200}$/i.test(String(d.storyProduct||""))?String(d.storyProduct):"", storyFrom:["web","shopee","other"].includes(d.storyFrom)?d.storyFrom:"",
     createdBy:String(d.createdBy||""), created:Number(d.created)||0,
-    code:/^GZ\d{3,5}$/.test(String(d.code||""))?String(d.code):""};
+    code:/^(GZ|HF)\d{3,5}$/.test(String(d.code||""))?String(d.code):""};
 }
 /* Each item gets a short code (GZ001, GZ002…) to put in video file names */
-const codeNum=c=>{ const m=/^GZ(\d+)$/.exec(c||""); return m?Number(m[1]):0 };
-function nextCode(){ let max=0; items.forEach(i=>{ max=Math.max(max,codeNum(i.code)) }); return "GZ"+String(max+1).padStart(3,"0") }
+const codeNum=(c,pre)=>{ const m=new RegExp("^"+(pre||"GZ")+"(\\d+)$").exec(c||""); return m?Number(m[1]):0 };
+// next code of the brand's own series (GZ… for MLL, HF… for Hofmann), counted over every item, not just the ones shown
+function nextCode(brand){ const pre=(bMap[brand]||bMap.mll).prefix; let max=0; (raw.items||items).forEach(i=>{ max=Math.max(max,codeNum(i.code,pre)) }); return pre+String(max+1).padStart(3,"0") }
 const fileSafe=t=>String(t||"").replace(/[\/\\:*?"<>|]+/g,"-").replace(/\s+/g," ").trim().slice(0,60);
 const STAMP_KEYS=["approvedBy","approvedAt","postedAt","postedBy","submittedBy","submittedAt","submittedV","changesBy","changesAt","postAt","scheduledBy","scheduledAt","remindedAt","postUrl","storyLink","storyAt","storyBy","storyProduct","storyFrom"];
 /* Who moved an item into a status, and when. Feeds the notifications. */
@@ -148,13 +158,13 @@ function chip(it,showDate,extra){
   if(!showDate&&view==="calendar"){ const vs0=vFor(it.id); const open0=fbFor(it.id).filter(f=>!f.done).length;
     const dueOnly=!it.date&&!!it.due;   // no post date yet: shown on its first-cut day
     return '<button class="chip s-'+it.status+(it.status==="posted"?" posted":"")+(dueOnly?" dueonly":"")+(extra||"")+'" draggable="'+(!readOnly)+'" data-id="'+esc(it.id)+'" style="--c:'+s.c+'" title="'+esc(s.name+(it.code?" · "+it.code:"")+(dueOnly?" · first cut due, no post date yet":""))+'">'+
-      '<span class="t">'+esc(it.title)+'</span><span class="m">'+esc((dueOnly?"First cut due · ":"")+(isCr()&&it.team==="ecomm"?"E-com · ":isCr()&&it.team==="both"?"E-com & Mk · ":"")+(it.type==="design"?"Design · ":"")+stLabel(it))+'</span>'+(open0?'<span class="flag">'+open0+' to fix</span>':"")+'</button>'; }
+      '<span class="t">'+brandTag(it)+esc(it.title)+'</span><span class="m">'+esc((dueOnly?"First cut due · ":"")+(isCr()&&it.team==="ecomm"?"E-com · ":isCr()&&it.team==="both"?"E-com & Mk · ":"")+(it.type==="design"?"Design · ":"")+stLabel(it))+'</span>'+(open0?'<span class="flag">'+open0+' to fix</span>':"")+'</button>'; }
   const vs=vFor(it.id); if(vs.length) meta.push("v"+vs[0].n);
   if(it.due&&["idea","script","shoot","edit","changes"].includes(it.status)) meta.push("Due "+shortDate(it.due));
 
   const open=fbFor(it.id).filter(f=>!f.done).length;
   return '<button class="chip s-'+it.status+(it.status==="posted"?" posted":"")+(extra||"")+'" draggable="'+(!readOnly)+'" data-id="'+esc(it.id)+'" style="--c:'+s.c+'" title="'+esc(s.name)+'">'+
-    '<span class="t">'+esc(it.title)+'</span><span class="m">'+esc(meta.join(", "))+(open?' <span class="flag">'+open+' to fix</span>':"")+'</span></button>';
+    '<span class="t">'+brandTag(it)+esc(it.title)+'</span><span class="m">'+esc(meta.join(", "))+(open?' <span class="flag">'+open+' to fix</span>':"")+'</span></button>';
 }
 
 function renderFilters(){
@@ -162,7 +172,17 @@ function renderFilters(){
   f.innerHTML=SERIES.map(s=>'<button class="fchip" data-series="'+s.id+'" style="--c:'+s.c+'" aria-pressed="'+filters.has(s.id)+'">'+esc(s.name)+'</button>').join("");
 }
 const stat=(n,label,hot)=>'<span class="stat'+(hot?" hot":"")+'"><b>'+n+'</b>'+esc(label)+'</span>';
+/* Brand switch (header): MLL | Hofmann | All, remembered on this device; each button shows what waits in that brand */
+function renderBrandSw(){
+  const sw=$("brandSw"); if(!sw) return; sw.hidden=!brandsOn(); if(sw.hidden) return;
+  const all=[...(raw.items||items).values()], cr=isCr();
+  const wait=b=>all.filter(i=>(!b||i.brand===b)&&(cr?i.status==="changes":i.status==="review")).length;
+  sw.innerHTML=[...BRANDS.map(b=>[b.id,b.name,b.c]),["","All",""]].map(([id,name,c])=>{ const n=wait(id);
+    return '<button type="button" data-brand="'+id+'" aria-pressed="'+(brandF===id)+'"'+(c?' style="--b:'+c+'"':"")+'>'+(c?'<i></i>':"")+esc(name)+(n&&brandF!==id?'<b>'+n+'</b>':"")+'</button>' }).join("");
+}
+const brandTag=it=>brandsOn()&&!brandF&&it.brand!=="mll"?'<span class="btag" style="--b:'+(bMap[it.brand]||bMap.mll).c+'">'+esc((bMap[it.brand]||bMap.mll).short)+'</span>':"";
 function renderHeader(){
+  renderBrandSw();
   const all=[...items.values()].filter(visible);
   const waiting=[...items.values()].filter(i=>i.status==="review").length;
   const mine=isCr()?[...items.values()].filter(i=>i.status==="changes").length+inbox.length:waiting;
@@ -329,7 +349,7 @@ function renderPipeList(){
       const v=vFor(it.id)[0], f=fileOf(it), tm=TEAMS[it.team]||"";
       const on=pipe.menu===it.id;
       return '<div class="plitem'+(on?" on":"")+'"><button type="button" class="plrow" data-pl="'+esc(it.id)+'" aria-expanded="'+on+'" style="--c:'+(sMap[it.series]||{c:"var(--ink-3)"}).c+'">'+
-        '<span class="plcode">'+(it.code?esc(it.code):'<em>—</em>')+(v?'<small>v'+v.n+'</small>':"")+'</span>'+
+        '<span class="plcode">'+brandTag(it)+(it.code?esc(it.code):'<em>—</em>')+(v?'<small>v'+v.n+'</small>':"")+'</span>'+
         '<span class="pltitle"><b>'+esc(it.title)+'</b><small>'+esc([tm,it.type==="design"?"Design":""].filter(Boolean).join(" · "))+(f?'<span class="plfile" title="'+esc(f)+'">'+esc(f)+'</span>':"")+'</small></span>'+
         '<span class="plprog">'+progHtml(it)+'</span>'+
         '<span class="pldate">'+(it.date?esc(shortDate(it.date)):'<em>No date</em>')+(statShort(statTotals(it.id))?'<small class="plviews">'+statShort(statTotals(it.id))+'</small>':"")+'</span></button>'+(on?plMenuHtml(it):"")+'</div>';
@@ -511,11 +531,12 @@ function openItem(id,presetDate,presetProduct){
   if(readOnly&&!id) return;
   editingId=id||null; editingProduct=id?"":(presetProduct||""); ideaFrom=null;
   const it=id?items.get(id):{title:presetProduct||"",series:presetProduct||isEc()?"product":(filters.size===1?[...filters][0]:"garage"),status:"idea",platforms:isEc()?["shopee","lazada"]:["reel"],langs:[],kind:"",date:presetDate||"",notes:"",caption:"",
-    type:myRole()==="ecomm"?"design":"video",sizes:[],sizeNote:"",refs:[],team:isMk()?myRole():(teamF||"marketing")};
+    type:myRole()==="ecomm"?"design":"video",sizes:[],sizeNote:"",refs:[],team:isMk()?myRole():(teamF||"marketing"),brand:brandF||"mll"};
   if(!it) return;
   $("fTitle").value=it.title==="Untitled"&&id?"":it.title;
   $("fStatus").querySelectorAll("option").forEach(o=>{ o.disabled=o.value!==it.status&&(o.value==="scheduled"||isCr()&&["approved","posted"].includes(o.value)) });
   $("fTeamWrap").hidden=!isCr(); $("fTeam").value=it.team||(isMk()?myRole():"marketing");
+  $("fBrandWrap").hidden=!brandsOn(); $("fBrand").value=it.brand||"mll";
   $("fSeries").value=it.series; $("fStatus").value=it.status; $("fDate").value=it.date; $("fDue").value=it.due||""; $("fNotes").value=it.notes; $("fCaption").value=it.caption||"";
   $("fPlatforms").querySelectorAll("input").forEach(i=>i.checked=it.platforms.includes(i.value));
   $("fLangs").querySelectorAll("input").forEach(i=>i.checked=it.langs.includes(i.value));
@@ -538,7 +559,8 @@ function openItem(id,presetDate,presetProduct){
 /* Platforms follow the team: E-commerce → Shopee, Lazada, Website; marketing → social */
 function platVis(){
   const team=isCr()?$("fTeam").value:(isMk()?myRole():"marketing"), shop=team==="ecomm", both=team==="both"||(isMk()&&editingId&&(items.get(editingId)||{}).team==="both");
-  $("fPlatforms").querySelectorAll("label").forEach(l=>{ const v=l.querySelector("input").value; l.hidden=(!both&&(shop?!SHOP_P.includes(v):SHOP_P.includes(v)))||(pMap[v].legacy&&!l.querySelector("input").checked) });
+  const br=brandsOn()?($("fBrand").value||"mll"):"mll";
+  $("fPlatforms").querySelectorAll("label").forEach(l=>{ const v=l.querySelector("input").value; l.hidden=(!both&&(shop?!SHOP_P.includes(v):SHOP_P.includes(v)))||(pMap[v].legacy&&!l.querySelector("input").checked)||(pMap[v].brand&&pMap[v].brand!==br) });
   const lab=$("fDate").closest(".f").querySelector(".lab"); if(lab) lab.textContent=shop?"Needed by":"Post";
   $("fSeries").closest(".f").hidden=isEc();
 }
@@ -557,7 +579,8 @@ function formData(prev,id){
     refs:prev?prev.refs||[]:[], cover:prev?prev.cover||null:null};
   STAMP_KEYS.forEach(k=>{ d[k]=prev?prev[k]:(k.endsWith("By")?"":0) });
   d.createdBy=prev?prev.createdBy:(myId||"");
-  d.code=prev&&prev.code?prev.code:nextCode();
+  d.brand=brandsOn()?($("fBrand").value||"mll"):(prev?prev.brand:"mll");
+  d.code=prev&&prev.code?prev.code:nextCode(d.brand);
   d.team=isMk()?(prev&&prev.team==="both"?"both":myRole()):(isCr()?$("fTeam").value:(prev?prev.team:"marketing"));
   return d;
 }
@@ -791,7 +814,7 @@ const NAS_MAC="/Volumes/Marketing Content/", NAS_SMB="smb://TAYARLO-DXP2800.loca
 const NAS_CHECKING="Content Video/Checking", NAS_APPROVE="Content Video/approve";
 const smbUrl=rel=>NAS_SMB+rel.split("/").map(encodeURIComponent).join("/");
 function nasBoxHtml(it){
-  const mk=isMk(), rel=mk?NAS_APPROVE:NAS_CHECKING, isD=it.type==="design";
+  const mk=isMk(), rel=mk?(it.brand==="hofmann"?"Content Video/Hofmann/approve":NAS_APPROVE):NAS_CHECKING, isD=it.type==="design";
   const nextN=((vFor(it.id)[0]||{n:0}).n)+1, base=(it.code?it.code+" ":"")+fileSafe(it.title), vname=base+" v"+nextN, cname=base+" cover";
   const hint=mk?"When you approve, the "+(isD?"picture folder":"file")+" moves from Checking to this folder within about 15 minutes."
     :isD?"Make a folder with this name in Checking and put the pictures in it (no video). Within about 5 minutes they are added here as v"+nextN+" and sent for review. To send changes, rename the folder to the next version, or replace the pictures in it. Once approved, the folder moves to approve."
@@ -1201,6 +1224,8 @@ function renderPublish(){
   const autoOn=!!(metaState&&metaState.connected), job=jobs[it.id]||{}, pics=picPost(it);
   if(it.platforms.length) html+='<div class="aplrow">'+it.platforms.map(p=>{
     const nm=pMap[p].s;
+    // A brand whose accounts aren't connected yet (Hofmann): every platform is posted by hand
+    if(it.brand!=="mll"&&p!=="story") return '<span class="apl man" title="'+esc((bMap[it.brand]||{}).name+"’s accounts aren’t connected yet: post it yourself")+'">'+esc(nm)+' · You</span>';
     if(TT_P.includes(p)&&ttOn(p)&&!pics){
       const t=job[p]||{}, s=t.state, err=t.error==="nofile"?"Final video not found on the NAS.":(t.error||"");
       const lab=s==="posted"?"Posted ✓":s==="inbox"?"In drafts ✓":s==="sent"?"Sending…":s==="failed"?"Failed":"Drafts";
@@ -1680,8 +1705,9 @@ function renderSocial(){
   const m=metaState;
   if(!m){ $("socialLine").textContent="Checking…"; $("socialSetup").hidden=true; $("socialActs").innerHTML=""; loadMeta(); return }
   const on=!!m.connected;
-  $("socialLine").innerHTML=on?'<b class="ok">✓ Connected</b> '+esc([m.page,m.ig?"@"+m.ig:""].filter(Boolean).join(" · "))+(m.error?'<br><span class="err">'+esc(m.error)+'</span>':"")
-    :(m.error?'<span class="err">'+esc(m.error)+'</span>':"Not connected. Once connected, Reels and Facebook posts go out by themselves.");
+  const brandNote=brandsOn()?'<br><span class="hint">These accounts are MLL’s. Hofmann isn’t connected yet (Shu Xian connects it later); until then Hofmann posts are posted by hand.</span>':"";
+  $("socialLine").innerHTML=(on?'<b class="ok">✓ Connected</b> '+esc([m.page,m.ig?"@"+m.ig:""].filter(Boolean).join(" · "))+(m.error?'<br><span class="err">'+esc(m.error)+'</span>':"")
+    :(m.error?'<span class="err">'+esc(m.error)+'</span>':"Not connected. Once connected, Reels and Facebook posts go out by themselves."))+brandNote;
   $("socialSetup").hidden=on;
   $("metaSteps").innerHTML='<li>Instagram must be a <b>Business</b> account linked to the Gearizo <b>Facebook Page</b>, and you must be an admin of that Page.</li>'+
     '<li>On <b>developers.facebook.com</b>: My Apps → <b>Create app</b> → <b>Other</b> → <b>Business</b>.</li>'+
@@ -1980,7 +2006,7 @@ $("ideaDlg").addEventListener("cancel",()=>{ keepIdea() });
 function addProductItem(name,date){
   if(!date) return;
   const id=newId();
-  persist(id,{id,title:name,series:"product",status:"idea",platforms:["reel"],langs:[],kind:"",date,due:"",code:nextCode(),team:isMk()?myRole():"marketing",notes:"",caption:"",product:name,approvedBy:"",approvedAt:0,postedAt:0,createdBy:myId||"",created:Date.now()});
+  persist(id,{id,title:name,series:"product",status:"idea",platforms:["reel"],langs:[],kind:"",date,due:"",code:nextCode(brandsOn()&&brandF?brandF:"mll"),brand:brandsOn()&&brandF?brandF:"mll",team:isMk()?myRole():"marketing",notes:"",caption:"",product:name,approvedBy:"",approvedAt:0,postedAt:0,createdBy:myId||"",created:Date.now()});
   toast("Planned "+name+" on "+shortDate(date)+".");
 }
 
@@ -2549,6 +2575,12 @@ function shootWatch(){
 /* Phase 2 wiring: type fields, references, team filter, owner preview */
 $("fType").addEventListener("change",typeFields);
 /* Content switching a request's team: swap social platforms for Shopee/Lazada/Website and back */
+$("brandSw").addEventListener("click",e=>{ const b=e.target.closest("[data-brand]"); if(!b) return;
+  brandF=b.dataset.brand; try{ localStorage.setItem(BRAND_KEY,brandF) }catch(_){}
+  applyPreview(); selId=null; deskFor=undefined; render() });
+$("fBrand").addEventListener("change",()=>{ const br=$("fBrand").value;
+  $("fPlatforms").querySelectorAll("input").forEach(i=>{ const pb=(pMap[i.value]||{}).brand; if(pb&&pb!==br) i.checked=false });
+  platVis() });
 $("fTeam").addEventListener("change",()=>{
   const shop=$("fTeam").value==="ecomm", boxes=[...$("fPlatforms").querySelectorAll("input")];
   if($("fTeam").value==="both"){ platVis(); return }
@@ -2559,9 +2591,11 @@ $("fTeam").addEventListener("change",()=>{
 $("refAtt").addEventListener("change",e=>{ addPending("refs",e.target.files); e.target.value="" });
 $("dlg").addEventListener("click",e=>{ const rm=e.target.closest("#refsFiles [data-rm]"); if(rm){ const [k,i]=rm.dataset.rm.split(":"); pending[k].splice(Number(i),1); renderPending(k) } });
 $("teamFilter").addEventListener("click",e=>{ const b=e.target.closest("button[data-t]"); if(!b) return; teamF=b.dataset.t; selId=null; render() });
+const brandsOn=()=>(BRANDS_FOR_ALL||amOwner)&&!previewRole;
+const brandOk=it=>brandsOn()?(!brandF||it.brand===brandF):it.brand==="mll";
 function applyPreview(){
   const r=previewRole;
-  if(raw.items) items=r?new Map([...raw.items].filter(([,it])=>["marketing","ecomm"].includes(r)&&(it.team===r||it.team==="both"))):raw.items;
+  if(raw.items) items=new Map([...raw.items].filter(([,it])=>(!r||(["marketing","ecomm"].includes(r)&&(it.team===r||it.team==="both")))&&brandOk(it)));
   const ok=id=>items.has(id);
   if(raw.versions) versions=r?raw.versions.filter(v=>ok(v.item)):raw.versions;
   if(raw.feedback) feedback=r?raw.feedback.filter(f=>ok(f.item)):raw.feedback;

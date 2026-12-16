@@ -24,6 +24,18 @@ ROOT = S.NAS_ROOT
 STUDIO = os.path.join(ROOT, "Gearizo", "Content Studio")   # old per-item layout, no longer used
 CHECKING = os.path.join(ROOT, "Content Video", "Checking")
 APPROVE = os.path.join(ROOT, "Content Video", "approve")
+# Brands: everything is dropped in the shared Checking / 口播; approved files and projects are kept per brand.
+BRAND_DIRS = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann")}
+
+
+def approve_dir(brand=None):
+    b = BRAND_DIRS.get(brand or "mll")
+    return os.path.join(b, "approve") if b else APPROVE
+
+
+def projects_rel(brand=None):
+    """Projects folder relative to the share root."""
+    return os.path.join("Content Video", "Hofmann", "Projects") if (brand or "mll") in BRAND_DIRS else os.path.join("Content Video", "Projects")
 HOME = S.DATA
 STATE = os.path.join(HOME, "processed.json")
 PREV = os.path.join(HOME, "previews")
@@ -90,12 +102,13 @@ def norm(t):
     return " " + re.sub(r"[^0-9a-z\u00c0-\uffff]+", " ", str(t).lower()).strip() + " "
 
 
-CODE_IN_NAME = re.compile(r"(?<![a-z0-9])gz[-_ ]?0*(\d{1,5})(?![0-9])", re.I)
+CODE_IN_NAME = re.compile(r"(?<![a-z0-9])(gz|hf)[-_ ]?0*(\d{1,5})(?![0-9])", re.I)   # GZ = MLL, HF = Hofmann
 
 
 def code_num(code):
-    m = re.fullmatch(r"GZ0*(\d{1,5})", str(code or ""), re.I)
-    return int(m.group(1)) if m else None
+    """('GZ', 7) for GZ007, ('HF', 3) for HF003."""
+    m = re.fullmatch(r"(GZ|HF)0*(\d{1,5})", str(code or ""), re.I)
+    return (m.group(1).upper(), int(m.group(2))) if m else None
 
 
 def match_item(filename, items):
@@ -103,7 +116,7 @@ def match_item(filename, items):
     in the file name; longest title wins; ties prefer the one not yet posted."""
     m = CODE_IN_NAME.search(os.path.splitext(filename)[0])
     if m:
-        hits = [it for it in items if code_num(it.get("code")) == int(m.group(1))]
+        hits = [it for it in items if code_num(it.get("code")) == (m.group(1).upper(), int(m.group(2)))]
         if len(hits) == 1:
             return hits[0]["id"]
     stem = norm(os.path.splitext(filename)[0])
@@ -436,7 +449,8 @@ def cmd_move(path, size=None, mtime=None):
         sys.exit(1)
 
 
-def do_move(path, size=None, mtime=None):
+def do_move(path, size=None, mtime=None, dest=None):
+    APPROVE = dest or globals()["APPROVE"]   # the item's brand's approve folder
     if not os.path.isfile(path) and size and mtime:
         path = find_in_checking(int(size), int(mtime)) or path
     src = os.path.realpath(path)

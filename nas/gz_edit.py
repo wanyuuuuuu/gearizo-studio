@@ -18,6 +18,7 @@ from glob import glob
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import settings as S  # noqa: E402
+import nas_preview as NP  # noqa: E402  (brand folders)
 
 FFMPEG = S.FFMPEG
 PROJECTS = os.path.join(S.NAS_ROOT, "Content Video", "Projects")
@@ -792,7 +793,7 @@ def handle_talking(docs, put, log, items):
         key = "%s|%d" % (f, st.st_size)
         if seen.get(key, {}).get("n", 0) >= 3 or time.time() - st.st_mtime < 60:     # gave up, or still copying
             continue
-        m = re.match(r"\s*(GZ\s*\d+)", f, re.I)
+        m = re.match(r"\s*((?:GZ|HF)\s*\d+)", f, re.I)
         code = m.group(1).replace(" ", "").upper() if m else ""
         hit = [(k, v) for k, v in items.items() if code and (v.get("code") or "").upper() == code]
         if not hit:
@@ -809,7 +810,7 @@ def handle_talking(docs, put, log, items):
             continue
         tmp = tempfile.mkdtemp(prefix="gz-talk-")
         try:
-            rel = os.path.join("Content Video", "Projects", safe_name(code + " " + (it.get("title") or "")))
+            rel = os.path.join(NP.projects_rel(it.get("brand")), safe_name(code + " " + (it.get("title") or "")))
             dest = os.path.join(S.NAS_ROOT, rel)
             os.makedirs(dest, exist_ok=True)
             base_name = "base" + os.path.splitext(f)[1].lower()
