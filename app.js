@@ -23,7 +23,7 @@ const PLATFORMS=[
 ];
 /* Brands. Trial: only the owner sees brands; everyone else sees MLL items only, exactly as before.
    Set BRANDS_FOR_ALL to true to open it to the whole team. */
-const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",tag:"#EC4E8E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
+const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
 const bMap=Object.fromEntries(BRANDS.map(b=>[b.id,b]));
 const BRANDS_FOR_ALL=false;
 const BRAND_KEY="gearizo-brand-v1";
