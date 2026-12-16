@@ -23,7 +23,7 @@ const PLATFORMS=[
 ];
 /* Brands. Trial: only the owner sees brands; everyone else sees MLL items only, exactly as before.
    Set BRANDS_FOR_ALL to true to open it to the whole team. */
-const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
+const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#EC4E8E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
 const bMap=Object.fromEntries(BRANDS.map(b=>[b.id,b]));
 const BRANDS_FOR_ALL=false;
 const BRAND_KEY="gearizo-brand-v1";
@@ -263,9 +263,16 @@ function renderCalendar(){
     }
     html+='</div>';
   }
-  $("main").innerHTML=html+'<div class="fbar fbar-low" id="calLow"></div>';
-  $("calLow").append($("teamFilter"),$("filters"));
+  $("main").innerHTML=html;
+  // Calendar: team and series filters sit in the pop-up of the filter icon next to ‹ Today ›
+  $("fltPop").append($("teamFilter"),$("filters"));
+  const n=(teamF&&!$("teamFilter").hidden?1:0)+(isEc()?0:filters.size);
+  $("fltN").hidden=!n; $("fltN").textContent=n;
+  $("fltBtn").hidden=$("teamFilter").hidden&&isEc();
 }
+$("fltBtn").addEventListener("click",e=>{ e.stopPropagation(); const open=$("fltPop").hidden; $("fltPop").hidden=!open; $("fltBtn").setAttribute("aria-expanded",String(open)) });
+document.addEventListener("click",e=>{ if(!$("fltPop").hidden&&!e.composedPath().some(n=>n.id==="fltPop"||n.id==="fltBtn")){ $("fltPop").hidden=true; $("fltBtn").setAttribute("aria-expanded","false") } });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("fltPop").hidden){ $("fltPop").hidden=true; $("fltBtn").setAttribute("aria-expanded","false"); $("fltBtn").focus() } });
 /* A liquid-glass group button: dot, one word, count; tap to open its list */
 const CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 function qbtn(id,name,n,open,attr,o){ o=o||{};
@@ -369,7 +376,7 @@ function renderColumns(cols){
   }).join("")+'</div>';
 }
 function render(){
-  if($("teamFilter").closest("#main")) filtersHome();   // back to the top bar before a view rewrites the page
+  if($("teamFilter").closest("#fltPop")&&view!=="calendar"){ filtersHome(); $("fltPop").hidden=true; $("fltBtn").setAttribute("aria-expanded","false") }
   if(isHr()&&!["home","tasks","shoots"].includes(view)){ view="home"; history.replaceState(null,"","#home") }
   if(view==="shoots"&&isMk()){ view="home"; history.replaceState(null,"","#home") }
   if(view==="edit"&&myRole()&&!isCr()){ view="home"; history.replaceState(null,"","#home") }
