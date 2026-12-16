@@ -180,7 +180,7 @@ function renderBrandSw(){
   sw.innerHTML=[...BRANDS.map(b=>[b.id,b.name,b.c]),["","All",""]].map(([id,name,c])=>{ const n=wait(id);
     return '<button type="button" data-brand="'+id+'" aria-pressed="'+(brandF===id)+'"'+(c?' style="--b:'+c+'"':"")+'>'+(c?'<i></i>':"")+esc(name)+(n&&brandF!==id?'<b>'+n+'</b>':"")+'</button>' }).join("");
 }
-const brandTag=it=>brandsOn()&&!brandF&&it.brand!=="mll"?'<span class="btag" style="--b:'+(bMap[it.brand]||bMap.mll).c+'">'+esc((bMap[it.brand]||bMap.mll).short)+'</span>':"";
+const brandTag=it=>brandsOn()&&!brandF?'<span class="btag" style="--b:'+(bMap[it.brand]||bMap.mll).c+'">'+esc((bMap[it.brand]||bMap.mll).prefix)+'</span>':"";   // GZ / HF in All
 function renderHeader(){
   renderBrandSw();
   const all=[...items.values()].filter(visible);
@@ -221,7 +221,7 @@ function renderHeader(){
     $("stats").innerHTML=isEc()?stat(all.filter(i=>["idea","script","shoot"].includes(i.status)).length,"requested")+stat(all.filter(i=>["edit","changes"].includes(i.status)).length,"making")
       :stat(all.filter(i=>!["idea","posted"].includes(i.status)).length,"in production")+stat(all.filter(i=>i.status==="idea").length,"ideas");
   }
-  $("prev").hidden=$("next").hidden=$("todayBtn").hidden=!isCal;
+  $("calNav").hidden=!isCal;
   $("vHome").setAttribute("aria-pressed",isHome); $("vCal").setAttribute("aria-pressed",isCal); $("vRev").setAttribute("aria-pressed",view==="review"); $("vEdit").setAttribute("aria-pressed",view==="edit"); $("vPipe").setAttribute("aria-pressed",view==="pipeline"); $("vTask").setAttribute("aria-pressed",view==="tasks"); $("vShoot").setAttribute("aria-pressed",view==="shoots");
   $("newBtn").hidden=readOnly||isHr();
   $("teamFilter").hidden=!isCr()||view==="tasks"||view==="shoots"||isHome;
@@ -237,7 +237,9 @@ function stCls(list){
 }
 const LEGEND='<div class="legend"><span><i style="--k:var(--edit)"></i>Editing or needs changes</span><span><i style="--k:var(--review)"></i>In review</span><span><i style="--k:var(--ready)"></i>Approved, ready to post</span></div>';
 
+function filtersHome(){ const fb=$("fbar"), sn=$("saveNote"); fb.insertBefore($("teamFilter"),sn); fb.insertBefore($("filters"),sn) }
 function renderCalendar(){
+  filtersHome();
   const y=cursor.getFullYear(), m=cursor.getMonth();
   const offset=(new Date(y,m,1).getDay()+6)%7, dim=new Date(y,m+1,0).getDate(), weeks=Math.ceil((offset+dim)/7);
   const byDate={};
@@ -261,7 +263,8 @@ function renderCalendar(){
     }
     html+='</div>';
   }
-  $("main").innerHTML=html;
+  $("main").innerHTML=html+'<div class="fbar fbar-low" id="calLow"></div>';
+  $("calLow").append($("teamFilter"),$("filters"));
 }
 /* A liquid-glass group button: dot, one word, count; tap to open its list */
 const CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
@@ -366,6 +369,7 @@ function renderColumns(cols){
   }).join("")+'</div>';
 }
 function render(){
+  if($("teamFilter").closest("#main")) filtersHome();   // back to the top bar before a view rewrites the page
   if(isHr()&&!["home","tasks","shoots"].includes(view)){ view="home"; history.replaceState(null,"","#home") }
   if(view==="shoots"&&isMk()){ view="home"; history.replaceState(null,"","#home") }
   if(view==="edit"&&myRole()&&!isCr()){ view="home"; history.replaceState(null,"","#home") }
@@ -375,7 +379,7 @@ function render(){
   const hv=view==="home", sv=view==="shoots", ev=view==="edit";
   $("homeView").hidden=!hv; $("shoots").hidden=!sv; $("editView").hidden=!ev;
   const rev=view==="review", tv=view==="tasks"||sv||ev;
-  $("layout").classList.toggle("full",rev||tv||hv||isEc()); $("main").hidden=rev||tv||hv; $("desk").hidden=!rev; $("tasks").hidden=!(view==="tasks"||sv); $("fbar").hidden=hv||ev; $("filters").hidden=tv||isEc();
+  $("layout").classList.toggle("full",rev||tv||hv||isEc()); $("main").hidden=rev||tv||hv; $("desk").hidden=!rev; $("tasks").hidden=!(view==="tasks"||sv); $("fbar").hidden=(hv||ev)&&!brandsOn(); $("filters").hidden=tv||hv||ev||isEc(); if(ev) $("teamFilter").hidden=true;
   if(hv) renderHome();
   else if(ev) renderEdit();
   else if(view==="calendar") renderCalendar();

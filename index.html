@@ -837,6 +837,9 @@ body{font-size:14.5px;letter-spacing:-.006em}
 .btag{display:inline-block;vertical-align:1px;margin-right:5px;padding:1px 5px;border-radius:5px;background:var(--b);color:#fff;font-size:10px;font-weight:700;letter-spacing:.03em;line-height:1.4}
 @media (max-width:720px){ .brandsw button{padding:5px 9px;font-size:12px} }
 .fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px}
+.fbar .note{margin-left:auto}
+.calnav{display:inline-flex;align-items:center;gap:6px}
+.fbar-low{margin:16px 0 0;flex-direction:column;align-items:flex-start;gap:10px}
 .fchip{background:#fff;border:0;box-shadow:var(--hair);padding:6px 13px 6px 10px;font-size:12.5px;font-weight:500}
 .fchip[aria-pressed="true"]{box-shadow:0 0 0 1.5px var(--c);background:color-mix(in srgb,var(--c) 9%,#fff)}
 .tkseg{background:#fff;box-shadow:var(--hair);padding:3px}
@@ -1860,11 +1863,7 @@ dialog#temple::backdrop{background:#2A0A0B}
       <p class="stats" id="stats"></p>
     </div>
     <div class="nav">
-      <button class="btn icon" id="prev" aria-label="Previous month">‹</button>
-      <button class="btn" id="todayBtn">Today</button>
-      <button class="btn icon" id="next" aria-label="Next month">›</button>
       <button class="btn icon" id="gzBell" type="button" hidden aria-pressed="false" title="Turn on alerts for this device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9"/><path d="M10 19.5a2 2 0 0 0 4 0"/></svg></button>
-      <div class="brandsw" id="brandSw" role="group" aria-label="Brand" hidden></div>
       <button class="btn rolechip" id="roleBtn" type="button" hidden>Role</button>
       <button class="btn primary" id="newBtn">New item</button>
     </div>
@@ -1873,6 +1872,12 @@ dialog#temple::backdrop{background:#2A0A0B}
   <div class="pvbar" id="pvBar" hidden role="status"><span>Previewing as <b id="pvRole"></b>. Read only: nothing you click here changes anything.</span><button class="btn sm" id="pvExit" type="button">Exit preview</button></div>
 
   <div class="fbar" id="fbar">
+    <div class="brandsw" id="brandSw" role="group" aria-label="Brand" hidden></div>
+    <div class="calnav" id="calNav">
+      <button class="btn icon" id="prev" aria-label="Previous month">‹</button>
+      <button class="btn" id="todayBtn">Today</button>
+      <button class="btn icon" id="next" aria-label="Next month">›</button>
+    </div>
     <div class="tkseg" id="teamFilter" role="group" aria-label="Show team" hidden><button type="button" data-t="" aria-pressed="true">All</button><button type="button" data-t="marketing" aria-pressed="false">Marketing</button><button type="button" data-t="ecomm" aria-pressed="false">E-commerce</button></div>
     <div class="filters" id="filters" aria-label="Filter by series"></div>
     <span class="note" id="saveNote">Connecting…</span>
