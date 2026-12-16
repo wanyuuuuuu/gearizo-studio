@@ -23,7 +23,7 @@ const PLATFORMS=[
 ];
 /* Brands. Trial: only the owner sees brands; everyone else sees MLL items only, exactly as before.
    Set BRANDS_FOR_ALL to true to open it to the whole team. */
-const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#EC4E8E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
+const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",tag:"#EC4E8E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
 const bMap=Object.fromEntries(BRANDS.map(b=>[b.id,b]));
 const BRANDS_FOR_ALL=false;
 const BRAND_KEY="gearizo-brand-v1";
@@ -180,7 +180,7 @@ function renderBrandSw(){
   sw.innerHTML=[["","All",""],...BRANDS.map(b=>[b.id,b.name,b.c])].map(([id,name,c])=>{ const n=wait(id);
     return '<button type="button" data-brand="'+id+'" aria-pressed="'+(brandF===id)+'"'+(c?' style="--b:'+c+'"':"")+'>'+(c?'<i></i>':"")+esc(name)+(n&&brandF!==id?'<b>'+n+'</b>':"")+'</button>' }).join("");
 }
-const brandTag=it=>brandsOn()&&!brandF?'<span class="btag" style="--b:'+(bMap[it.brand]||bMap.mll).c+'">'+esc((bMap[it.brand]||bMap.mll).prefix)+'</span>':"";   // GZ / HF in All
+const brandTag=it=>brandsOn()&&!brandF?'<span class="btag" style="--b:'+((bMap[it.brand]||bMap.mll).tag||(bMap[it.brand]||bMap.mll).c)+'">'+esc((bMap[it.brand]||bMap.mll).prefix)+'</span>':"";   // GZ / HF in All
 function renderHeader(){
   renderBrandSw();
   const all=[...items.values()].filter(visible);
