@@ -630,7 +630,16 @@ def run_fbstory(m, iid, it, versions, job, now, put, log):
     return job
 
 
+CONNECTED_BRANDS = ("mll",)   # the connected Meta / TikTok accounts are Gearizo's (MLL); other brands get their own later
+
+
+def brand_items(items):
+    """Only items whose brand owns the connected accounts. A Hofmann item must never go out on Gearizo's accounts."""
+    return {k: v for k, v in items.items() if (v.get("brand") or "mll") in CONNECTED_BRANDS}
+
+
 def run(api, docs, put, log, items, versions):
+    items = brand_items(items)
     try:
         rows = api("GET", "/rest/v1/social_meta?id=eq.1&select=page_id,ig_id,page_token,user_token") or []
     except Exception:

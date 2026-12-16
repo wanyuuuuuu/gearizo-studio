@@ -109,6 +109,7 @@ def expired(row):
 
 
 def run(api, docs, put, merge, log, items, versions):
+    items = A.brand_items(items)   # TikTok slots here are Gearizo's accounts
     try:
         rows = api("GET", "/rest/v1/social_tiktok?select=slot,display_name,access_token,access_expires_at") or []
     except Exception:

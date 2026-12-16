@@ -142,6 +142,7 @@ class TikTok:
 
 
 def run(api, docs, put, log, items):
+    items = autopost.brand_items(items)
     try:
         rows = api("GET", "/rest/v1/social_meta?id=eq.1&select=ig_id,page_token,user_token") or []
     except Exception:
