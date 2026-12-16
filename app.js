@@ -177,7 +177,7 @@ function renderBrandSw(){
   const sw=$("brandSw"); if(!sw) return; sw.hidden=!brandsOn(); if(sw.hidden) return;
   const all=[...(raw.items||items).values()], cr=isCr();
   const wait=b=>all.filter(i=>(!b||i.brand===b)&&(cr?i.status==="changes":i.status==="review")).length;
-  sw.innerHTML=[...BRANDS.map(b=>[b.id,b.name,b.c]),["","All",""]].map(([id,name,c])=>{ const n=wait(id);
+  sw.innerHTML=[["","All",""],...BRANDS.map(b=>[b.id,b.name,b.c])].map(([id,name,c])=>{ const n=wait(id);
     return '<button type="button" data-brand="'+id+'" aria-pressed="'+(brandF===id)+'"'+(c?' style="--b:'+c+'"':"")+'>'+(c?'<i></i>':"")+esc(name)+(n&&brandF!==id?'<b>'+n+'</b>':"")+'</button>' }).join("");
 }
 const brandTag=it=>brandsOn()&&!brandF?'<span class="btag" style="--b:'+(bMap[it.brand]||bMap.mll).c+'">'+esc((bMap[it.brand]||bMap.mll).prefix)+'</span>':"";   // GZ / HF in All
