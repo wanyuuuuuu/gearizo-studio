@@ -237,9 +237,7 @@ function stCls(list){
 }
 const LEGEND='<div class="legend"><span><i style="--k:var(--edit)"></i>Editing or needs changes</span><span><i style="--k:var(--review)"></i>In review</span><span><i style="--k:var(--ready)"></i>Approved, ready to post</span></div>';
 
-function filtersHome(){ const fb=$("fbar"), sn=$("saveNote"); fb.insertBefore($("teamFilter"),sn); fb.insertBefore($("filters"),sn) }
 function renderCalendar(){
-  filtersHome();
   const y=cursor.getFullYear(), m=cursor.getMonth();
   const offset=(new Date(y,m,1).getDay()+6)%7, dim=new Date(y,m+1,0).getDate(), weeks=Math.ceil((offset+dim)/7);
   const byDate={};
@@ -264,11 +262,12 @@ function renderCalendar(){
     html+='</div>';
   }
   $("main").innerHTML=html;
-  // Calendar: team and series filters sit in the pop-up of the filter icon next to ‹ Today ›
-  $("fltPop").append($("teamFilter"),$("filters"));
-  const n=(teamF&&!$("teamFilter").hidden?1:0)+(isEc()?0:filters.size);
-  $("fltN").hidden=!n; $("fltN").textContent=n;
-  $("fltBtn").hidden=$("teamFilter").hidden&&isEc();
+}
+/* Team and series filters live in the pop-up of the filter icon (Calendar, Review, Pipeline); the icon counts what is on */
+function fltSync(){
+  const t=!$("teamFilter").hidden, f=!$("filters").hidden, n=(t&&teamF?1:0)+(f?filters.size:0);
+  $("fltWrap").hidden=!(t||f); $("fltN").hidden=!n; $("fltN").textContent=n;
+  if($("fltWrap").hidden){ $("fltPop").hidden=true; $("fltBtn").setAttribute("aria-expanded","false") }
 }
 $("fltBtn").addEventListener("click",e=>{ e.stopPropagation(); const open=$("fltPop").hidden; $("fltPop").hidden=!open; $("fltBtn").setAttribute("aria-expanded",String(open)) });
 document.addEventListener("click",e=>{ if(!$("fltPop").hidden&&!e.composedPath().some(n=>n.id==="fltPop"||n.id==="fltBtn")){ $("fltPop").hidden=true; $("fltBtn").setAttribute("aria-expanded","false") } });
@@ -376,7 +375,6 @@ function renderColumns(cols){
   }).join("")+'</div>';
 }
 function render(){
-  if($("teamFilter").closest("#fltPop")&&view!=="calendar"){ filtersHome(); $("fltPop").hidden=true; $("fltBtn").setAttribute("aria-expanded","false") }
   if(isHr()&&!["home","tasks","shoots"].includes(view)){ view="home"; history.replaceState(null,"","#home") }
   if(view==="shoots"&&isMk()){ view="home"; history.replaceState(null,"","#home") }
   if(view==="edit"&&myRole()&&!isCr()){ view="home"; history.replaceState(null,"","#home") }
@@ -386,7 +384,7 @@ function render(){
   const hv=view==="home", sv=view==="shoots", ev=view==="edit";
   $("homeView").hidden=!hv; $("shoots").hidden=!sv; $("editView").hidden=!ev;
   const rev=view==="review", tv=view==="tasks"||sv||ev;
-  $("layout").classList.toggle("full",rev||tv||hv||isEc()); $("main").hidden=rev||tv||hv; $("desk").hidden=!rev; $("tasks").hidden=!(view==="tasks"||sv); $("fbar").hidden=(hv||ev)&&!brandsOn(); $("filters").hidden=tv||hv||ev||isEc(); if(ev) $("teamFilter").hidden=true;
+  $("layout").classList.toggle("full",rev||tv||hv||isEc()); $("main").hidden=rev||tv||hv; $("desk").hidden=!rev; $("tasks").hidden=!(view==="tasks"||sv); $("fbar").hidden=(hv||ev)&&!brandsOn(); $("filters").hidden=tv||hv||ev||isEc(); if(ev) $("teamFilter").hidden=true; fltSync();
   if(hv) renderHome();
   else if(ev) renderEdit();
   else if(view==="calendar") renderCalendar();

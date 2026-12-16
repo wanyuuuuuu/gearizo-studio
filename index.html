@@ -838,7 +838,8 @@ body{font-size:14.5px;letter-spacing:-.006em}
 @media (max-width:720px){ .brandsw button{padding:5px 9px;font-size:12px} }
 .fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px}
 .fbar .note{margin-left:auto}
-.calnav{position:relative;display:inline-flex;align-items:center;gap:6px}
+.calnav{display:inline-flex;align-items:center;gap:6px}
+.fltwrap{position:relative;display:inline-flex}
 .fltbtn{position:relative}
 .fltbtn svg{width:18px;height:18px}
 .fltbtn[aria-expanded=true]{background:var(--ink);color:#fff}
@@ -1882,11 +1883,14 @@ dialog#temple::backdrop{background:#2A0A0B}
       <button class="btn icon" id="prev" aria-label="Previous month">‹</button>
       <button class="btn" id="todayBtn">Today</button>
       <button class="btn icon" id="next" aria-label="Next month">›</button>
-      <button class="btn icon fltbtn" id="fltBtn" type="button" aria-label="Filter by team and series" title="Filter" aria-expanded="false" aria-controls="fltPop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></svg><b id="fltN" hidden></b></button>
-      <div class="fltpop" id="fltPop" hidden role="dialog" aria-label="Filters"></div>
     </div>
-    <div class="tkseg" id="teamFilter" role="group" aria-label="Show team" hidden><button type="button" data-t="" aria-pressed="true">All</button><button type="button" data-t="marketing" aria-pressed="false">Marketing</button><button type="button" data-t="ecomm" aria-pressed="false">E-commerce</button></div>
-    <div class="filters" id="filters" aria-label="Filter by series"></div>
+    <div class="fltwrap" id="fltWrap" hidden>
+      <button class="btn icon fltbtn" id="fltBtn" type="button" aria-label="Filter by team and series" title="Filter" aria-expanded="false" aria-controls="fltPop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></svg><b id="fltN" hidden></b></button>
+      <div class="fltpop" id="fltPop" hidden role="dialog" aria-label="Filters">
+  <div class="tkseg" id="teamFilter" role="group" aria-label="Show team" hidden><button type="button" data-t="" aria-pressed="true">All</button><button type="button" data-t="marketing" aria-pressed="false">Marketing</button><button type="button" data-t="ecomm" aria-pressed="false">E-commerce</button></div>
+  <div class="filters" id="filters" aria-label="Filter by series"></div>
+      </div>
+    </div>
     <span class="note" id="saveNote">Connecting…</span>
   </div>
 
