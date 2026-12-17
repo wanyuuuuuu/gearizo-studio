@@ -138,7 +138,7 @@ def move_cover(item_id, it):
     if not link.startswith(CHECKING_PREFIX):
         return
     try:
-        r = NP.do_move(link, cv.get("size"), cv.get("mtime"), NP.approve_dir(it.get("brand")))
+        r = NP.do_move(link, cv.get("size"), cv.get("mtime"), NP.approve_dir(it.get("brand"), it.get("code")))
     except OSError as e:
         log(f"cover move failed for {it.get('title')}, will retry: {e}")
         return
@@ -167,7 +167,7 @@ def move_approved(items, versions):
             for m in more:
                 if m.startswith(CHECKING_PREFIX):
                     try:
-                        r = NP.do_move(m, dest=NP.approve_dir(it.get("brand")))
+                        r = NP.do_move(m, dest=NP.approve_dir(it.get("brand"), it.get("code")))
                         m = r.get("to") or m
                     except OSError as e:
                         log(f"move failed for a picture of {it.get('title')}, will retry: {e}")
@@ -178,7 +178,7 @@ def move_approved(items, versions):
         if not link.startswith(CHECKING_PREFIX):
             continue
         try:
-            r = NP.do_move(link, v.get("size"), v.get("mtime"), NP.approve_dir(it.get("brand")))
+            r = NP.do_move(link, v.get("size"), v.get("mtime"), NP.approve_dir(it.get("brand"), it.get("code")))
         except OSError as e:  # NAS hiccup (e.g. right after reconnecting): try again next run
             log(f"move failed for {it.get('title')}, will retry: {e}")
             continue
@@ -196,7 +196,7 @@ def move_tiktok(it, vid, v):
     if not link.startswith(CHECKING_PREFIX):
         return
     try:
-        r = NP.do_move(link, tt.get("size"), tt.get("mtime"), NP.approve_dir(it.get("brand")))
+        r = NP.do_move(link, tt.get("size"), tt.get("mtime"), NP.approve_dir(it.get("brand"), it.get("code")))
     except OSError as e:
         log(f"TikTok copy move failed for {it.get('title')}, will retry: {e}")
         return

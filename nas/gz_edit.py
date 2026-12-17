@@ -810,7 +810,7 @@ def handle_talking(docs, put, log, items):
             continue
         tmp = tempfile.mkdtemp(prefix="gz-talk-")
         try:
-            rel = os.path.join(NP.projects_rel(it.get("brand")), safe_name(code + " " + (it.get("title") or "")))
+            rel = os.path.join(NP.projects_rel(it.get("brand"), code), safe_name(code + " " + (it.get("title") or "")))
             dest = os.path.join(S.NAS_ROOT, rel)
             os.makedirs(dest, exist_ok=True)
             base_name = "base" + os.path.splitext(f)[1].lower()

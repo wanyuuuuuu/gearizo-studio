@@ -635,7 +635,11 @@ CONNECTED_BRANDS = ("mll",)   # the connected Meta / TikTok accounts are Gearizo
 
 def brand_items(items):
     """Only items whose brand owns the connected accounts. A Hofmann item must never go out on Gearizo's accounts."""
-    return {k: v for k, v in items.items() if (v.get("brand") or "mll") in CONNECTED_BRANDS}
+    def ok(v):   # both the code (HF… = Hofmann) and the brand field must belong to a connected brand
+        c = str(v.get("code") or "").upper()
+        by_code = "hofmann" if c.startswith("HF") else "mll"
+        return by_code in CONNECTED_BRANDS and (v.get("brand") or "mll") in CONNECTED_BRANDS
+    return {k: v for k, v in items.items() if ok(v)}
 
 
 def run(api, docs, put, log, items, versions):

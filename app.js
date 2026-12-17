@@ -822,7 +822,7 @@ const NAS_MAC="/Volumes/Marketing Content/", NAS_SMB="smb://TAYARLO-DXP2800.loca
 const NAS_CHECKING="Content Video/Checking", NAS_APPROVE="Content Video/MLL Approve";
 const smbUrl=rel=>NAS_SMB+rel.split("/").map(encodeURIComponent).join("/");
 function nasBoxHtml(it){
-  const mk=isMk(), rel=mk?(it.brand==="hofmann"?"Content Video/Hofmann Approve":NAS_APPROVE):NAS_CHECKING, isD=it.type==="design";
+  const mk=isMk(), rel=mk?(/^HF/.test(it.code||"")||(!it.code&&it.brand==="hofmann")?"Content Video/Hofmann Approve":NAS_APPROVE):NAS_CHECKING, isD=it.type==="design";
   const nextN=((vFor(it.id)[0]||{n:0}).n)+1, base=(it.code?it.code+" ":"")+fileSafe(it.title), vname=base+" v"+nextN, cname=base+" cover";
   const hint=mk?"When you approve, the "+(isD?"picture folder":"file")+" moves from Checking to this folder within about 15 minutes."
     :isD?"Make a folder with this name in Checking and put the pictures in it (no video). Within about 5 minutes they are added here as v"+nextN+" and sent for review. To send changes, rename the folder to the next version, or replace the pictures in it. Once approved, the folder moves to "+(it.brand==="hofmann"?"Hofmann Approve":"MLL Approve")+"."

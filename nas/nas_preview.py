@@ -31,13 +31,24 @@ BRAND_APPROVE = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann Approve
 BRAND_DIRS = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann")}
 
 
-def approve_dir(brand=None):
-    return BRAND_APPROVE.get(brand or "mll", APPROVE)
+def brand_of(brand=None, code=None):
+    """The code decides (HF… = Hofmann, GZ… = MLL), so a file can never land in the other brand's folder;
+    the item's brand counts only when it has no code yet."""
+    c = str(code or "").upper()
+    if c.startswith("HF"):
+        return "hofmann"
+    if c.startswith("GZ"):
+        return "mll"
+    return brand or "mll"
 
 
-def projects_rel(brand=None):
+def approve_dir(brand=None, code=None):
+    return BRAND_APPROVE.get(brand_of(brand, code), APPROVE)
+
+
+def projects_rel(brand=None, code=None):
     """Projects folder relative to the share root."""
-    return os.path.join("Content Video", "Hofmann", "Projects") if (brand or "mll") in BRAND_DIRS else os.path.join("Content Video", "Projects")
+    return os.path.join("Content Video", "Hofmann", "Projects") if brand_of(brand, code) in BRAND_DIRS else os.path.join("Content Video", "Projects")
 HOME = S.DATA
 STATE = os.path.join(HOME, "processed.json")
 PREV = os.path.join(HOME, "previews")
