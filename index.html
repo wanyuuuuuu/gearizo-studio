@@ -859,6 +859,7 @@ body{font-size:14.5px;letter-spacing:-.006em}
 .rail-logo .rl-g{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-family:var(--word);font-weight:800;font-size:20px;color:#fff;background:linear-gradient(160deg,#F36CA4,#E43F86);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 20px -10px rgba(236,78,142,.8)}
 .rail-logo .rl-w{display:none;font-family:var(--word);font-weight:800;font-size:23px;letter-spacing:-.02em}
 .rail-logo .g1{color:var(--pink)} .rail-logo .g2{color:var(--green)}
+.rail-logo .rl-g{background:none;box-shadow:none} .rail-logo .rl-g img{width:42px;height:42px;display:block} .rail-logo .rl-w img{display:block;width:150px;height:auto}
 .rail button:not(.mascot){color:var(--ink-3);border-radius:16px;font-weight:500}
 .rail button:not(.mascot):hover{background:rgba(255,255,255,.7);color:var(--ink)}
 .rail button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:var(--lift)}
@@ -869,6 +870,7 @@ body{font-size:14.5px;letter-spacing:-.006em}
   .rail{align-items:stretch;gap:4px;padding:28px 14px 18px 22px}
   .rail-logo{margin:0 0 26px 14px}
   .rail-logo .rl-g{display:none} .rail-logo .rl-w{display:block}
+  .rail-logo{align-self:flex-start;display:block} .rail-logo .rl-w img{width:110px}
   .rail button:not(.mascot){width:100%;flex-direction:row;justify-content:flex-start;gap:12px;padding:11px 14px;border-radius:999px;font-size:14.5px;letter-spacing:-.01em;color:var(--ink-2)}
   .rail svg{width:20px;height:20px}
   .rail .badge{position:static;margin-left:auto;min-width:24px;line-height:22px;border-radius:999px;font-size:11.5px;box-shadow:none}
@@ -1848,7 +1850,7 @@ dialog#temple::backdrop{background:#2A0A0B}
 <body>
 <div class="shell">
 <nav class="rail" aria-label="View">
-  <div class="rail-logo" aria-hidden="true"><b class="rl-g">G</b><span class="rl-w"><span class="g1">GEAR</span><span class="g2">IZO</span></span></div>
+  <div class="rail-logo" aria-hidden="true"><b class="rl-g"><img src="tayarlo-tire.png" alt="" width="42" height="42"></b><span class="rl-w"><img src="tayarlo-logo.png" alt="Tayarlo" width="150" height="43"></span></div>
   <button id="vHome" type="button" aria-pressed="false" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg>Home<span class="badge" id="homeBadge" hidden>0</span></button>
   <button id="vCal" type="button" aria-pressed="true" title="Calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
   <button id="vRev" type="button" aria-pressed="false" title="Review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="13" rx="2"/><path d="M10.2 8.4v5.2l4.3-2.6z" fill="currentColor"/><path d="M8 21h8M12 17.5V21"/></svg>Review<span class="badge" id="revBadge" hidden>0</span></button>
