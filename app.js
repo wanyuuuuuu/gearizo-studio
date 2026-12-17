@@ -21,13 +21,12 @@ const PLATFORMS=[
   {id:"tiktok",name:"TikTok",s:"TikTok",legacy:1},{id:"shop",name:"Shopee / Lazada",s:"Shop"},
   {id:"shopee",name:"Shopee",s:"Shopee"},{id:"lazada",name:"Lazada",s:"Lazada"},{id:"web",name:"Website",s:"Website"}
 ];
-/* Brands. Trial: only the owner sees brands; everyone else sees MLL items only, exactly as before.
-   Set BRANDS_FOR_ALL to true to open it to the whole team. */
+/* Brands: every item belongs to one (MLL = GZ codes, Hofmann = HF codes). BRANDS_FOR_ALL false = owner-only trial. */
 const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
 const bMap=Object.fromEntries(BRANDS.map(b=>[b.id,b]));
-const BRANDS_FOR_ALL=false;
+const BRANDS_FOR_ALL=true;
 const BRAND_KEY="gearizo-brand-v1";
-let brandF="mll"; try{ const b=localStorage.getItem(BRAND_KEY); if(b===""||bMap[b]) brandF=b }catch(e){}
+let brandF=""; try{ const b=localStorage.getItem(BRAND_KEY); if(b===""||bMap[b]) brandF=b }catch(e){}
 const LANGS=[{id:"en",name:"English"},{id:"manglish",name:"Manglish"},{id:"bm",name:"BM"},{id:"zh",name:"中文"}];
 const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOW=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -2600,7 +2599,7 @@ $("fTeam").addEventListener("change",()=>{
 $("refAtt").addEventListener("change",e=>{ addPending("refs",e.target.files); e.target.value="" });
 $("dlg").addEventListener("click",e=>{ const rm=e.target.closest("#refsFiles [data-rm]"); if(rm){ const [k,i]=rm.dataset.rm.split(":"); pending[k].splice(Number(i),1); renderPending(k) } });
 $("teamFilter").addEventListener("click",e=>{ const b=e.target.closest("button[data-t]"); if(!b) return; teamF=b.dataset.t; selId=null; render() });
-const brandsOn=()=>(BRANDS_FOR_ALL||amOwner)&&!previewRole;
+const brandsOn=()=>BRANDS_FOR_ALL||(amOwner&&!previewRole);
 const brandOk=it=>brandsOn()?(!brandF||it.brand===brandF):it.brand==="mll";
 function applyPreview(){
   const r=previewRole;
