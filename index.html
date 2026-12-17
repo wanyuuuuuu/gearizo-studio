@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Gearizo">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=2">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Doto:ROND,wght@100,900&family=Geist:wght@400;500;600;700&family=Poppins:wght@700;800&display=swap" rel="stylesheet">
@@ -577,6 +577,7 @@ dialog{border-radius:18px}
 .gz-auth-mark{width:64px;height:64px;border-radius:18px;background:var(--pink);color:#fff;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:34px}
 .gz-auth-word{font-family:var(--display);font-weight:800;font-size:30px;letter-spacing:-.02em;margin:0}
 .gz-auth-word .g1{color:var(--pink)} .gz-auth-word .g2{color:var(--green)}
+.gz-auth-word{display:flex;align-items:center;gap:10px} .gz-auth-word img{height:34px;width:auto;display:block}
 .gz-auth h2{font-family:var(--display);font-weight:700;font-size:20px;margin:0}
 .gz-auth form{display:flex;flex-direction:column;gap:10px}
 .gz-auth label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -2291,8 +2292,7 @@ dialog#temple::backdrop{background:#2A0A0B}
 
 <div class="gz-auth" id="gzAuth" hidden>
   <div class="gz-auth-card">
-    <div class="gz-auth-mark" aria-hidden="true">G</div>
-    <p class="gz-auth-word"><span class="g1">GEAR</span><span class="g2">IZO</span> Studio</p>
+    <p class="gz-auth-word"><img src="tayarlo-logo.png" alt="Tayarlo"><span>Studio</span></p>
     <h2 id="gzAuthTitle">Sign in</h2>
     <form id="gzAuthForm" novalidate>
       <label>Your name<input id="gzName" autocomplete="name" placeholder="e.g. Wanyu"></label>
