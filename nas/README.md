@@ -4,9 +4,9 @@ Runs every 3 minutes next to the "Marketing Content" NAS share and talks to Supa
 
 - **sync** (`nas_sync.py` + `nas_preview.py`): a new video in `Content Video/Checking` gets a small preview,
   becomes a new version of its item (matched by the GZ code in the file name, else by title) and is sent for
-  review. When an item is approved / scheduled / posted, its file moves from Checking to `approve`.
+  review. When an item is approved / scheduled / posted, its file moves from Checking to `MLL Approve` (Hofmann: `Hofmann Approve`).
   A picture (jpg/png/webp) in Checking whose name has an item's GZ code (or title), e.g. `GZ012 cover.jpg`, becomes
-  that item's cover photo (JPEG, at most 1080x1920) and moves to `approve` with the video.
+  that item's cover photo (JPEG, at most 1080x1920) and moves to `MLL Approve` (Hofmann: `Hofmann Approve`) with the video.
   14 days after a video is posted, its previews are deleted from Supabase storage (free plan: 1 GB);
   the final version's preview only when its full file is found on the NAS. NAS files are never touched.
 - **autopost** (`autopost.py`): up to 23 h before a scheduled post, re-encodes the final file to what Meta

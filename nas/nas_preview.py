@@ -4,7 +4,8 @@
 Folders on the NAS share "Marketing Content":
   Content Video/Checking  finished versions waiting for marketing (any file name); a folder named with a
                           GZ code that holds pictures and no video is a picture set (one version)
-  Content Video/approve   final, approved files (moved here after approval)
+  Content Video/MLL Approve      final, approved MLL files (moved here after approval)
+  Content Video/Hofmann Approve  the same for Hofmann
 
 Commands (all print JSON):
   check                 -> reads [{"id","title","status","code"}] on stdin;
@@ -23,14 +24,15 @@ import settings as S  # noqa: E402
 ROOT = S.NAS_ROOT
 STUDIO = os.path.join(ROOT, "Gearizo", "Content Studio")   # old per-item layout, no longer used
 CHECKING = os.path.join(ROOT, "Content Video", "Checking")
-APPROVE = os.path.join(ROOT, "Content Video", "approve")
+APPROVE = os.path.join(ROOT, "Content Video", "MLL Approve")
+OLD_APPROVE = os.path.join(ROOT, "Content Video", "approve")    # its name until 2026-12; nas_sync moves it once
+BRAND_APPROVE = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann Approve")}
 # Brands: everything is dropped in the shared Checking / 口播; approved files and projects are kept per brand.
 BRAND_DIRS = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann")}
 
 
 def approve_dir(brand=None):
-    b = BRAND_DIRS.get(brand or "mll")
-    return os.path.join(b, "approve") if b else APPROVE
+    return BRAND_APPROVE.get(brand or "mll", APPROVE)
 
 
 def projects_rel(brand=None):

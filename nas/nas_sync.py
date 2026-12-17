@@ -81,6 +81,56 @@ def upload(path, ctype):
     return oid
 
 
+def rename_approve():
+    """One-time move: Content Video/approve -> Content Video/MLL Approve (Hofmann has its own Hofmann Approve).
+    Moves every file and folder across, then rewrites the NAS links saved in versions and covers. Safe to run again."""
+    old, new = NP.OLD_APPROVE, NP.APPROVE
+    if not os.path.isdir(old):
+        return
+    os.makedirs(new, exist_ok=True)
+    moved = 0
+    for name in sorted(os.listdir(old)):
+        if name.startswith("."):
+            continue
+        src, base, ext = os.path.join(old, name), *os.path.splitext(name)
+        dst, i = os.path.join(new, name), 2
+        while os.path.exists(dst):
+            dst, i = os.path.join(new, "%s (%d)%s" % (base, i, ext)), i + 1
+        os.rename(src, dst)
+        moved += 1
+    try:
+        for junk in os.listdir(old):           # .DS_Store and the like
+            os.remove(os.path.join(old, junk))
+        os.rmdir(old)
+    except OSError:
+        pass
+    pre_old = [os.path.join(p, "") for p in (old, "/Volumes/Marketing Content/Content Video/approve")]
+    def fix(link):
+        for p in pre_old:
+            if isinstance(link, str) and link.startswith(p):
+                return os.path.join(new, link[len(p):])
+        return link
+    fixed = 0
+    for vid, v in docs("versions").items():
+        patch = {}
+        if fix(v.get("link")) != v.get("link"):
+            patch["link"] = fix(v["link"])
+        if v.get("more") and [fix(m) for m in v["more"]] != v["more"]:
+            patch["more"] = [fix(m) for m in v["more"]]
+        tt = v.get("tt") or {}
+        if tt.get("link") and fix(tt["link"]) != tt["link"]:
+            patch["tt"] = dict(tt, link=fix(tt["link"]))
+        if patch:
+            merge("versions", vid, patch)
+            fixed += 1
+    for iid, it in docs("items").items():
+        cv = it.get("cover") or {}
+        if cv.get("link") and fix(cv["link"]) != cv["link"]:
+            merge("items", iid, {"cover": dict(cv, link=fix(cv["link"]))})
+            fixed += 1
+    log(f"renamed Content Video/approve to MLL Approve: moved {moved} file(s), updated {fixed} saved link(s)")
+
+
 def move_cover(item_id, it):
     """A cover picture taken from Checking follows its video into approve."""
     cv = it.get("cover") or {}
@@ -540,6 +590,11 @@ def run():
         log("vo ERROR " + traceback.format_exc().strip().replace("\n", " | "))
     if not status["nas_mounted"] or "checking_error" in status:
         return
+    if S.SYNC:
+        try:
+            rename_approve()
+        except Exception:
+            log("approve rename ERROR " + traceback.format_exc().strip().replace("\n", " | "))
     items, versions = docs("items"), docs("versions")
     if S.SYNC:
         move_approved(items, versions)

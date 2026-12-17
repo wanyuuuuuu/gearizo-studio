@@ -819,14 +819,14 @@ if($("lbMark")) $("lbMark").onclick=async()=>{
 /* Review desk: one content item's videos and feedback */
 /* NAS (UGREEN DXP2800, share "Marketing Content"). Each item has a folder the preview job watches. */
 const NAS_MAC="/Volumes/Marketing Content/", NAS_SMB="smb://TAYARLO-DXP2800.local/Marketing%20Content/";
-const NAS_CHECKING="Content Video/Checking", NAS_APPROVE="Content Video/approve";
+const NAS_CHECKING="Content Video/Checking", NAS_APPROVE="Content Video/MLL Approve";
 const smbUrl=rel=>NAS_SMB+rel.split("/").map(encodeURIComponent).join("/");
 function nasBoxHtml(it){
-  const mk=isMk(), rel=mk?(it.brand==="hofmann"?"Content Video/Hofmann/approve":NAS_APPROVE):NAS_CHECKING, isD=it.type==="design";
+  const mk=isMk(), rel=mk?(it.brand==="hofmann"?"Content Video/Hofmann Approve":NAS_APPROVE):NAS_CHECKING, isD=it.type==="design";
   const nextN=((vFor(it.id)[0]||{n:0}).n)+1, base=(it.code?it.code+" ":"")+fileSafe(it.title), vname=base+" v"+nextN, cname=base+" cover";
   const hint=mk?"When you approve, the "+(isD?"picture folder":"file")+" moves from Checking to this folder within about 15 minutes."
-    :isD?"Make a folder with this name in Checking and put the pictures in it (no video). Within about 5 minutes they are added here as v"+nextN+" and sent for review. To send changes, rename the folder to the next version, or replace the pictures in it. Once approved, the folder moves to approve."
-    :"Export the finished video and its cover picture here with these names. Within about 15 minutes the video is added here and sent for review, and the picture becomes its cover. If TikTok needs its own end card, export that copy with the TikTok name, at the same time or later: it joins the same version and is what goes to TikTok. For a picture post, put the pictures in a folder with the Pictures name instead. Once approved, they move to approve.";
+    :isD?"Make a folder with this name in Checking and put the pictures in it (no video). Within about 5 minutes they are added here as v"+nextN+" and sent for review. To send changes, rename the folder to the next version, or replace the pictures in it. Once approved, the folder moves to "+(it.brand==="hofmann"?"Hofmann Approve":"MLL Approve")+"."
+    :"Export the finished video and its cover picture here with these names. Within about 15 minutes the video is added here and sent for review, and the picture becomes its cover. If TikTok needs its own end card, export that copy with the TikTok name, at the same time or later: it joins the same version and is what goes to TikTok. For a picture post, put the pictures in a folder with the Pictures name instead. Once approved, they move to "+(it.brand==="hofmann"?"Hofmann Approve":"MLL Approve")+".";
   const row=(label,name,ext)=>'<div class="fnrow"><span>'+label+'</span><code>'+esc(name)+'<i>'+ext+'</i></code><button class="btn sm" type="button" data-copy="'+esc(name)+'">Copy</button></div>';
   return '<div class="nas"><div><b>NAS folder</b><code>Marketing Content / '+esc(rel.split("/").join(" / "))+'</code>'+
     (mk?"":'<div class="fnames"><b>'+(isD?"Folder name":"File names")+'</b>'+
@@ -2102,7 +2102,7 @@ $("desk").addEventListener("click",e=>{
     if(["approve","changes","reopen","gopub"].includes(act)&&isCr()){ toast("Only the team that asked for it can do that."); return }
     if(act==="submit"&&isMk()){ toast("The content team sends videos for review."); return }
     if(act==="submit"){ setStatusFor(id,"review"); toast("Sent for review. "+(TEAMS[(items.get(id)||{}).team]||"Marketing")+(((items.get(id)||{}).team==="both")?" get":" gets")+" a notification."); }
-    else if(act==="approve"){ setStatusFor(id,"approved"); toast("Approved. The file moves to the approve folder shortly."); }
+    else if(act==="approve"){ setStatusFor(id,"approved"); toast("Approved. The file moves to "+((items.get(id)||{}).brand==="hofmann"?"Hofmann Approve":"MLL Approve")+" shortly."); }
     else if(act==="changes"){
       if(!fbFor(id).filter(f=>!f.done).length){ toast("Write what needs to change in Feedback first."); $("fbText").focus(); return }
       setStatusFor(id,"changes"); toast("Sent back for changes.");
