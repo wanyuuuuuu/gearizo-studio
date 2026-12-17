@@ -54,9 +54,9 @@ window.gzPush = (function () {
     const b = $("gzBell"); b.disabled = true;
     try {
       const s = await current();
-      if (s === "install") return say("On iPhone: tap Share, then Add to Home Screen. Open Gearizo from the Home Screen and tap the bell there.");
+      if (s === "install") return say("On iPhone: tap Share, then Add to Home Screen. Open Tayarlo from the Home Screen and tap the bell there.");
       if (s === "unsupported") return say("This browser can't show notifications. Try Chrome, Edge or Safari.");
-      if (s === "denied") return say("Notifications are blocked for Gearizo. Allow them in your browser or phone settings, then tap the bell again.");
+      if (s === "denied") return say("Notifications are blocked for Tayarlo. Allow them in your browser or phone settings, then tap the bell again.");
       if (s === "on") { paint(await turnOff()); return say("Alerts are off on this device."); }
       const r = await turnOn();
       paint(r);

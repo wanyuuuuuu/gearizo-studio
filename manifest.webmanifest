@@ -1,7 +1,7 @@
 {
-  "name": "Gearizo Content Studio",
-  "short_name": "Gearizo",
-  "description": "Plan, review and post Gearizo content videos.",
+  "name": "Tayarlo Content Studio",
+  "short_name": "Tayarlo",
+  "description": "Plan, review and post Tayarlo content.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
