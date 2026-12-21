@@ -1858,6 +1858,7 @@ dialog#temple::backdrop{background:#2A0A0B}
   <button id="vEdit" type="button" aria-pressed="false" title="Edit" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Edit</button>
   <button id="vPipe" type="button" aria-pressed="false" title="Pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="9.75" y="4" width="4.5" height="11" rx="1.2"/><rect x="16" y="4" width="4.5" height="7" rx="1.2"/></svg>Pipeline</button>
   <button id="vShoot" type="button" aria-pressed="false" title="Shoots" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>Shoots<span class="badge" id="shBadge" hidden>0</span></button>
+  <button id="vPosted" type="button" aria-pressed="false" title="Posted: how each post did"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Posted</button>
   <button id="vTask" type="button" aria-pressed="false" title="Tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5l1.6 1.6L8.8 5"/><path d="M4 12.5l1.6 1.6 3.2-3.1"/><path d="M4 18.5l1.6 1.6 3.2-3.1"/><path d="M12 7h8M12 13h8M12 19h8"/></svg>Tasks<span class="badge" id="tkBadge" hidden>0</span></button>
   <button class="mascot" id="cat" type="button" aria-label="Studio cat: tap for what’s waiting for you" title="Tap me"><img id="catImg" src="cat.png" alt="" width="188" height="240"></button>
   <button class="temple-btn" id="templeBtn" type="button" aria-label="财神庙" title="财神庙"><img src="temple-icon.webp" alt="" width="240" height="190"></button>
@@ -1902,6 +1903,7 @@ dialog#temple::backdrop{background:#2A0A0B}
     <main id="main"></main>
     <section class="shview" id="shoots" hidden aria-label="Shoots"></section>
     <section class="shview edview" id="editView" hidden aria-label="Edit"></section>
+    <section class="shview" id="postedView" hidden aria-label="Posted"></section>
     <section class="tkview" id="tasks" hidden aria-label="Tasks">
       <form class="tkadd" id="tkForm" hidden>
         <input id="tkText" placeholder="Add a task…" autocomplete="off" aria-label="New task" maxlength="200">

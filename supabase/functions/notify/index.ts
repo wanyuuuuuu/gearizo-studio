@@ -560,6 +560,45 @@ async function writeCaption(body: any) {
   return { caption: text, hashtags: tags, combined: text + "\n\n" + tags, limit, used: text.length + tags.length + 2, lang };
 }
 
+/* The Posted page's review (action "posted_review"): the app sends one line per post with its numbers and the
+   group medians it already worked out; this writes back what worked, what didn't and what to do next month.
+   Nothing is saved here; the app keeps the text for the person who asked. */
+async function postedReview(body: any) {
+  const ai = captionAI();
+  if (!ai) return { error: "The AI review isn't set up yet: add OPENAI_API_KEY (or ANTHROPIC_API_KEY) in Supabase secrets." };
+  const posts = String(body.posts || "").slice(0, 16000), groups = String(body.groups || "").slice(0, 4000);
+  if (!posts.trim()) return { error: "No posts with numbers to review." };
+  const zh = body.lang === "zh";
+  const prompt = [
+    "You are the social media analyst for Gearizo, the officially authorised Michelin Lifestyle accessories distributor",
+    "in Malaysia and Singapore (car accessories: inflators, jump starters, phone holders, neck pillows, seat mats, air fresheners).",
+    "Content goes to Instagram Reels, a Facebook Page and TikTok. The team is two people, so advice must be doable.",
+    "",
+    "PERIOD: " + String(body.period || "").slice(0, 80),
+    "POSTS (code | title | date | day and hour | series | language | footage | platforms | numbers):",
+    posts,
+    "",
+    "MEDIANS BY GROUP:",
+    groups,
+    "",
+    "ER = (likes + comments + shares + saves) / reach (or views). Avg watch = seconds watched per view, of the video's length.",
+    "Compare posts against each other, not against outside benchmarks. Say when a sample is too small to trust.",
+    "",
+    "Write the review in " + (zh ? "Chinese (Malaysian Mandarin)" : "English") + ", plain text, no markdown symbols except '- ' for list items. Sections, each with a short title line:",
+    "1. " + (zh ? "总结" : "Summary") + ": 2 to 3 sentences with the key numbers.",
+    "2. " + (zh ? "做得好的" : "What worked") + ": up to 3 posts by code and why they likely worked (topic, hook, format, timing).",
+    "3. " + (zh ? "要改进的" : "What didn't") + ": up to 3 posts or patterns, and the likely reason.",
+    "4. " + (zh ? "下个月要做的" : "Next month") + ": 5 concrete actions (content ideas tied to products, hook changes, posting days and times, platform focus, which post to boost with ads).",
+    "5. " + (zh ? "要测试的" : "To test") + ": 2 small experiments with what to measure.",
+    zh ? "中文用大马华语的语法和语气，不夹马来文词汇；battery、alternator、dashcam、jump、check、hook、reels 这类英文词照日常习惯保留。" : "",
+    "Never invent numbers that are not in the data. At most 380 words.",
+  ].filter(Boolean).join("\n");
+  const got = await askAI(ai, prompt);
+  if (got.error) return { error: got.error };
+  const text = (got.text || "").replace(/^```[a-z]*\n?|```$/g, "").replace(/\*\*/g, "").trim();
+  return text ? { text } : { error: "The AI came back empty. Try again." };
+}
+
 /* Scheduled posts that are due: publish what was uploaded, then remind about anything left, once */
 async function postDue() {
   const now = Date.now();
@@ -846,6 +885,11 @@ Deno.serve(async (req) => {
     if (!(me.owner || ["marketing", "ecomm", "content"].includes(me.role))) return json({ error: "Only the team can change this." }, 403);
     if (body.action === "shop_link") return json(await shopLink(body));
     return json({ error: "unknown action" }, 400);
+  }
+  if (body.action === "posted_review") {
+    const me = await caller(req);                         // any signed-in team member
+    if (!me) return json({ error: "sign in first" }, 401);
+    return json(await postedReview(body));
   }
   if (body.action === "caption") {
     const me = await caller(req);                         // any signed-in team member may write a caption

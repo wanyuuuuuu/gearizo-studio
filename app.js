@@ -76,7 +76,7 @@ let nRead=(()=>{
   try{ const r=JSON.parse(localStorage.getItem(NOTIF_KEY)||"null"); if(r&&r.floor) return {floor:Number(r.floor)||0,ids:new Set(Array.isArray(r.ids)?r.ids:[])} }catch(e){}
   const s={floor:Date.now(),ids:new Set()}; saveRead(s); return s;
 })();
-const VIEWS=["home","calendar","review","edit","pipeline","tasks","shoots"];
+const VIEWS=["home","calendar","review","edit","pipeline","tasks","shoots","posted"];
 function hashView(){ const h=location.hash.slice(1), i=h.indexOf("/"), v=i<0?h:h.slice(0,i); return {v:VIEWS.includes(v)?v:"home",a:i<0?"":decodeURIComponent(h.slice(i+1))} }
 let view=hashView().v, wantSel=hashView().v==="review"&&hashView().a||null;
 const now=new Date(); const todayStr=ymd(now);
@@ -198,7 +198,7 @@ function renderHeader(){
   const isCal=view==="calendar", isHome=view==="home";
   $("kicker").hidden=!isHome;
   if(isHome){ const d=new Date(); $("kicker").textContent=DOW_LONG[d.getDay()]+", "+d.getDate()+" "+MONTHS[d.getMonth()] }
-  $("monthLabel").textContent=isHome?(myName?"Hi, "+myName.split(/\s+/)[0]:"Hi there"):isCal?MONTHS[cursor.getMonth()]+" "+cursor.getFullYear():view==="review"?"Review":view==="edit"?"Edit":view==="tasks"?"Tasks":view==="shoots"?"Shoots":"Pipeline";
+  $("monthLabel").textContent=isHome?(myName?"Hi, "+myName.split(/\s+/)[0]:"Hi there"):isCal?MONTHS[cursor.getMonth()]+" "+cursor.getFullYear():view==="review"?"Review":view==="edit"?"Edit":view==="tasks"?"Tasks":view==="shoots"?"Shoots":view==="posted"?"Posted":"Pipeline";
   if(isHome){ $("stats").innerHTML="" }
   else if(isCal){
     const prefix=cursor.getFullYear()+"-"+pad(cursor.getMonth()+1);
@@ -213,6 +213,9 @@ function renderHeader(){
     const now=Date.now(), mine=isHr()?shoots.filter(x=>x.talent.includes(myId)):shoots;
     const ask=mine.filter(x=>x.status==="proposed"&&x.end>now).length, conf=mine.filter(x=>x.status==="confirmed"&&x.end>now).length, no=mine.filter(x=>x.status==="declined"&&x.end>now).length;
     $("stats").innerHTML=stat(ask,isHr()?"to confirm":"waiting for reply",ask>0&&isHr())+stat(conf,"confirmed")+(no?stat(no,"can’t make it",!isHr()):"");
+  }else if(view==="posted"){
+    const d30=Date.now()-30*864e5, p30=all.filter(i=>i.status==="posted"&&(i.postedAt||i.postAt||0)>=d30&&i.team!=="ecomm");
+    $("stats").innerHTML=stat(p30.length,"posted in 30 days")+stat(p30.filter(i=>stats[i.id]).length,"with numbers");
   }else if(view==="tasks"){
     const r0=myRole(), mineT=tasks.filter(t=>!r0||t.for===r0), openT=mineT.filter(t=>!t.done), lateT=openT.filter(t=>t.due&&t.due<todayStr);
     $("stats").innerHTML=stat(openT.length,r0?"open for you":"open",openT.length>0)+stat(lateT.length,"overdue",lateT.length>0)+stat(tasks.filter(t=>t.done).length,"done");
@@ -221,7 +224,7 @@ function renderHeader(){
       :stat(all.filter(i=>!["idea","posted"].includes(i.status)).length,"in production")+stat(all.filter(i=>i.status==="idea").length,"ideas");
   }
   $("calNav").hidden=!isCal;
-  $("vHome").setAttribute("aria-pressed",isHome); $("vCal").setAttribute("aria-pressed",isCal); $("vRev").setAttribute("aria-pressed",view==="review"); $("vEdit").setAttribute("aria-pressed",view==="edit"); $("vPipe").setAttribute("aria-pressed",view==="pipeline"); $("vTask").setAttribute("aria-pressed",view==="tasks"); $("vShoot").setAttribute("aria-pressed",view==="shoots");
+  $("vHome").setAttribute("aria-pressed",isHome); $("vCal").setAttribute("aria-pressed",isCal); $("vRev").setAttribute("aria-pressed",view==="review"); $("vEdit").setAttribute("aria-pressed",view==="edit"); $("vPipe").setAttribute("aria-pressed",view==="pipeline"); $("vTask").setAttribute("aria-pressed",view==="tasks"); $("vShoot").setAttribute("aria-pressed",view==="shoots"); $("vPosted").setAttribute("aria-pressed",view==="posted");
   $("newBtn").hidden=readOnly||isHr();
   $("teamFilter").hidden=!isCr()||view==="tasks"||view==="shoots"||isHome;
   $("teamFilter").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===teamF));
@@ -375,20 +378,22 @@ function renderColumns(cols){
 }
 function render(){
   if(isHr()&&!["home","tasks","shoots"].includes(view)){ view="home"; history.replaceState(null,"","#home") }
+  if(view==="posted"&&isEc()){ view="home"; history.replaceState(null,"","#home") }
   if(view==="shoots"&&isMk()){ view="home"; history.replaceState(null,"","#home") }
   if(view==="edit"&&myRole()&&!isCr()){ view="home"; history.replaceState(null,"","#home") }
   renderHeader(); renderFilters();
   ["vCal","vRev","vPipe"].forEach(k=>{ $(k).hidden=isHr() });
-  $("vShoot").hidden=!(isCr()||isHr()); $("vEdit").hidden=!isCr();
-  const hv=view==="home", sv=view==="shoots", ev=view==="edit";
-  $("homeView").hidden=!hv; $("shoots").hidden=!sv; $("editView").hidden=!ev;
-  const rev=view==="review", tv=view==="tasks"||sv||ev;
+  $("vShoot").hidden=!(isCr()||isHr()); $("vEdit").hidden=!isCr(); $("vPosted").hidden=isHr()||isEc();
+  const hv=view==="home", sv=view==="shoots", ev=view==="edit", pv=view==="posted";
+  $("homeView").hidden=!hv; $("shoots").hidden=!sv; $("editView").hidden=!ev; $("postedView").hidden=!pv;
+  const rev=view==="review", tv=view==="tasks"||sv||ev||pv;
   $("layout").classList.toggle("full",rev||tv||hv||isEc()); $("main").hidden=rev||tv||hv; $("desk").hidden=!rev; $("tasks").hidden=!(view==="tasks"||sv); $("fbar").hidden=(hv||ev)&&!brandsOn(); $("filters").hidden=tv||hv||ev||isEc(); if(ev) $("teamFilter").hidden=true; fltSync();
   if(hv) renderHome();
   else if(ev) renderEdit();
   else if(view==="calendar") renderCalendar();
   else if(rev) renderDesk();
   else if(sv) renderShoots();
+  else if(pv){ if(window.gzPosted) gzPosted.render() }
   else if(tv) {}
   else renderPipeline();
   renderFocus(); renderIdeas(); renderNotifs(); renderTasks();
@@ -502,6 +507,7 @@ async function connect(){
     db.collection("stats").onSnapshot(snap=>{
       const j={}; snap.docs.forEach(x=>{ if(x.exists) j[x.id]=x.data()||{} }); stats=j;
       if(view==="pipeline"&&pipe.mode==="list") renderPipeList(); if($("dlg").open&&editingId) renderPublish();
+      if(view==="posted"&&window.gzPosted) gzPosted.render();
     },()=>{});
     db.collection("postjobs").onSnapshot(snap=>{
       const j={}; snap.docs.forEach(x=>{ if(x.exists) j[x.id]=x.data()||{} }); jobs=j;
@@ -2031,6 +2037,9 @@ $("vPipe").onclick=()=>{location.hash="pipeline"};
 $("vTask").onclick=()=>{location.hash="tasks"};
 $("vShoot").onclick=()=>{location.hash="shoots"};
 $("vEdit").onclick=()=>{location.hash="edit"};
+$("vPosted").onclick=()=>{location.hash="posted"};
+/* The Posted page (posted.js) reads the studio's data through this; it changes nothing. */
+window.gzPostedCtx=()=>({items,stats,jobs,sMap,LANGS,fmtN,esc,db,myId,mode,openItem:id=>{ openItem(id); setTab("publish") }});
 window.addEventListener("hashchange",()=>{ const h=hashView(); view=h.v; if(h.v==="review"&&h.a){ wantSel=h.a; selId=null; $("desk").classList.toggle("phone-detail",narrow.matches) } render(); window.scrollTo(0,0) });
 narrow.addEventListener("change",render);
 $("main").addEventListener("input",e=>{ if(e.target.id==="plQ"){ pipe.q=e.target.value; renderPipeList() } });

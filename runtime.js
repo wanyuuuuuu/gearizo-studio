@@ -180,6 +180,12 @@
   };
   /* Caption writing. The Anthropic key lives on the server; this only asks. */
   window.gzAI = {
+    async review(input) {   // the Posted page's AI review
+      const { data, error } = await sb.functions.invoke("notify", { body: Object.assign({ action: "posted_review" }, input || {}) });
+      if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {} throw new Error(msg); }
+      if (data && data.error) throw new Error(data.error);
+      return data;
+    },
     async caption(input) {
       const { data, error } = await sb.functions.invoke("notify", { body: Object.assign({ action: "caption" }, input || {}) });
       if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {} throw new Error(msg); }
@@ -388,6 +394,9 @@
       const ai = document.createElement("script");
       ai.src = "caption-ai.js?v=" + (cfg.version || "1");
       document.body.appendChild(ai);
+      const posted = document.createElement("script");   // the Posted page (numbers and what to do next)
+      posted.src = "posted.js?v=" + (cfg.version || "1");
+      document.body.appendChild(posted);
     };
     document.body.appendChild(app);
     if (window.gzPush) window.gzPush.init(sb, s);

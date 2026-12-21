@@ -2,22 +2,28 @@
 
 Runs on the Mac that does the auto-posting (it holds the Meta and TikTok tokens).
 Writes docs collection "stats", one doc per item:
-  {item, at, p: {ig|fb|tt_gz|tt_my|tt_sg: {views, likes, comments, shares, saves, reach, url, at}},
+  {item, at, len, p: {ig|fb|tt_gz|tt_my|tt_sg: {views, likes, comments, shares, saves, reach, avgWatch, url, at}},
    h: [[ms, views, likes], ...] (one point per check, at most 80), need: [what permission is missing]}
+avgWatch = average seconds watched per view (Instagram Reels and Facebook videos; TikTok doesn't give it),
+len = the video's own length in seconds, measured once from the posted file, so the app can show how much
+of it people watch. Picture posts (IG Carousel) get their numbers too.
 How often: first 2 days every 3 hours, then every 12 hours up to 30 days, daily up to 90 days, then it stops.
 Instagram posts are found by the auto-post media id, or by the post link saved in Publish (matched against
 the account's latest posts). TikTok videos are posted by hand from drafts, so they are matched by time:
 the first video on that account after the draft was sent.
 """
-import json, time, urllib.error, urllib.request
+import json, os, shutil, time, urllib.error, urllib.request
 
 import autopost
+import settings as S
 
 HOUR = 3600 * 1000
 DAY = 24 * HOUR
 TT_API = "https://open.tiktokapis.com/v2"
 TT_SLOTS = ("tt_gz", "tt_my", "tt_sg")
 IG_METRICS = "views,reach,saved,shares"
+IG_REEL_METRICS = IG_METRICS + ",ig_reels_avg_watch_time,ig_reels_video_view_total_time"
+FB_METRICS = "post_video_avg_time_watched,post_impressions_unique"
 
 
 def every(age):
@@ -48,7 +54,7 @@ def _short(url):
 
 class Meta:
     def __init__(self, m, log):
-        self.m, self.log, self.recent, self.no_insights = m, log, None, False
+        self.m, self.log, self.recent, self.no_insights, self.fb_said = m, log, None, False, False
 
     def g(self, path, params):
         last = None
@@ -72,20 +78,30 @@ class Meta:
         return self.recent
 
     def ig(self, media):
-        r = self.g("/" + media, {"fields": "like_count,comments_count,permalink"})
+        r = self.g("/" + media, {"fields": "like_count,comments_count,permalink,media_product_type"})
         out = {"likes": _n(r.get("like_count")), "comments": _n(r.get("comments_count")), "url": r.get("permalink") or ""}
         if not self.no_insights:
-            try:
-                ins = self.g("/%s/insights" % media, {"metric": IG_METRICS})
+            reel = r.get("media_product_type") == "REELS"
+            for metrics in ([IG_REEL_METRICS, IG_METRICS] if reel else [IG_METRICS]):
+                try:
+                    ins = self.g("/%s/insights" % media, {"metric": metrics})
+                except autopost.GraphError as e:
+                    if "permission" in str(e).lower():
+                        self.no_insights = True
+                        break
+                    if metrics == IG_METRICS:
+                        self.log("stats: Instagram insights for %s: %s" % (media, e))
+                    continue    # the watch-time metrics refused: try again without them
                 for x in ins.get("data", []):
                     v = (x.get("values") or [{}])[0].get("value")
-                    key = {"saved": "saves"}.get(x.get("name"), x.get("name"))
-                    out[key] = _n(v)
-            except autopost.GraphError as e:
-                if "permission" in str(e).lower():
-                    self.no_insights = True
-                else:
-                    self.log("stats: Instagram insights for %s: %s" % (media, e))
+                    name = x.get("name")
+                    if name == "ig_reels_avg_watch_time":
+                        out["avgWatch"] = round(v / 1000.0, 1) if isinstance(v, (int, float)) else None
+                    elif name == "ig_reels_video_view_total_time":
+                        out["watchTotal"] = int(v / 1000) if isinstance(v, (int, float)) else None
+                    else:
+                        out[{"saved": "saves"}.get(name, name)] = _n(v)
+                break
         return out
 
     def fb(self, video):
@@ -93,8 +109,21 @@ class Meta:
         url = r.get("permalink_url") or ""
         if url.startswith("/"):
             url = "https://www.facebook.com" + url
-        return {"views": _n(r.get("views")), "likes": _n(((r.get("likes") or {}).get("summary") or {}).get("total_count")),
-                "comments": _n(((r.get("comments") or {}).get("summary") or {}).get("total_count")), "url": url}
+        out = {"views": _n(r.get("views")), "likes": _n(((r.get("likes") or {}).get("summary") or {}).get("total_count")),
+               "comments": _n(((r.get("comments") or {}).get("summary") or {}).get("total_count")), "url": url}
+        try:   # average watch and reach; optional, Facebook doesn't give them for every video
+            ins = self.g("/%s/video_insights" % video, {"metric": FB_METRICS})
+            for x in ins.get("data", []):
+                v = (x.get("values") or [{}])[0].get("value")
+                if x.get("name") == "post_video_avg_time_watched" and isinstance(v, (int, float)):
+                    out["avgWatch"] = round(v / 1000.0, 1)
+                elif x.get("name") == "post_impressions_unique":
+                    out["reach"] = _n(v)
+        except autopost.GraphError as e:
+            if not self.fb_said:
+                self.fb_said = True
+                self.log("stats: Facebook video insights: %s" % e)
+        return out
 
 
 class TikTok:
@@ -154,6 +183,8 @@ def run(api, docs, put, log, items):
         tt_rows = []
     tt = TikTok({r["slot"]: r for r in tt_rows if r.get("access_token")}, log)
     jobs, stats = docs("postjobs"), docs("stats")
+    versions = None
+    ff = S.FFMPEG if S.FFMPEG and os.path.exists(S.FFMPEG) else shutil.which("ffmpeg")
     now = int(time.time() * 1000)
     taken = {x.get("p", {}).get(s, {}).get("id") for x in stats.values() for s in TT_SLOTS} - {None}
     done = 0
@@ -167,7 +198,7 @@ def run(api, docs, put, log, items):
             continue
         p, need = dict(st.get("p") or {}), set()
         if meta:
-            media = (job.get("ig") or {}).get("media")
+            media = (job.get("ig") or {}).get("media") or (job.get("carousel") or {}).get("media")
             if not media and "instagram.com" in (it.get("postUrl") or ""):
                 media = meta.ig_recent().get(_short(it["postUrl"]))
             if media:
@@ -197,10 +228,22 @@ def run(api, docs, put, log, items):
                            "shares": _n(v.get("share_count")), "url": v.get("share_url") or "", "id": v.get("id"), "at": now}
         if not p and not need:
             continue
+        length = st.get("len")
+        if length is None and ff and (job.get("ig") or job.get("fb")):   # a video: measure it once
+            try:
+                versions = versions if versions is not None else docs("versions")
+                path = autopost.final_file(iid, it, versions)
+                d = autopost.duration(ff, path) if path else None
+                length = round(d, 1) if d else 0     # 0 = couldn't measure; not tried again
+            except Exception:
+                length = 0
         tv = sum(x.get("views") or 0 for x in p.values())
         tl = sum(x.get("likes") or 0 for x in p.values())
         h = (st.get("h") or [])[-79:] + [[now, tv, tl]]
-        put("stats", iid, {"item": iid, "at": now, "p": p, "h": h, "need": sorted(need)})
+        doc = {"item": iid, "at": now, "p": p, "h": h, "need": sorted(need)}
+        if length is not None:
+            doc["len"] = length
+        put("stats", iid, doc)
         done += 1
         if done >= 25:      # spread a big first run over several passes
             break
