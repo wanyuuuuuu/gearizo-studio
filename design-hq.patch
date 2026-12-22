@@ -1,0 +1,363 @@
+From 99eb3b8182bac28846a5321916226fe3a6e39c08 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:32:55 +0800
+Subject: [PATCH] MLL product designs: MLL HQ review, then Approved by MLL HQ &
+ Completed
+
+A design whose series is Product and brand MLL goes, when the team approves
+it, to a new status MLL HQ review (hq). Review and Publish then offer
+HQ approved (-> Completed, shown as 'Approved by MLL HQ & Completed'),
+HQ wants changes (-> Needs changes, feedback written first) and Back to
+review. Completed (done) can be reopened back to MLL HQ review. Every other
+item, videos and other designs, is Approved as before.
+
+Completed shows as finished everywhere (pipeline, progress dots, not in
+'Not posted yet'); the NAS job moves the pictures at hq and done as at
+approved; notify tells content when it goes to HQ and when HQ approves. v94.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Ce28WGX8U58BnG6ySauBCs
+---
+ app.js                             | 95 ++++++++++++++++++++++++------
+ config.js                          |  2 +-
+ nas/gz.py                          |  7 ++-
+ nas/nas_preview.py                 |  2 +-
+ nas/nas_sync.py                    |  4 +-
+ supabase/functions/notify/index.ts |  3 +
+ 6 files changed, 89 insertions(+), 24 deletions(-)
+
+diff --git a/app.js b/app.js
+index 81d39d7..28c529d 100644
+--- a/app.js
++++ b/app.js
+@@ -11,7 +11,8 @@ const SERIES=[
+ const STATUSES=[
+   {id:"idea",name:"Idea"},{id:"script",name:"Scripting"},{id:"shoot",name:"Shooting"},
+   {id:"edit",name:"Editing"},{id:"review",name:"In review"},{id:"changes",name:"Needs changes"},
+-  {id:"approved",name:"Approved"},{id:"scheduled",name:"Scheduled"},{id:"posted",name:"Posted"}
++  {id:"approved",name:"Approved"},{id:"hq",name:"MLL HQ review"},{id:"scheduled",name:"Scheduled"},{id:"posted",name:"Posted"},
++  {id:"done",name:"Completed"}   // designs: approving one completes it (no posting step); it can be reopened
+ ];
+ const PLATFORMS=[
+   {id:"reel",name:"Instagram Reels",s:"IG Reels",g:"ig"},{id:"story",name:"Instagram Story",s:"IG Story",g:"ig"},{id:"carousel",name:"Instagram Carousel (post)",s:"IG Carousel (Post)",g:"ig"},
+@@ -35,7 +36,13 @@ const sMap=Object.fromEntries(SERIES.map(s=>[s.id,s]));
+ const SHOP_P=["shopee","lazada","web"];                       // E-commerce works on these, not social
+ /* E-commerce sees fewer, plainer stages */
+ const EC_PIPE=[{id:"req",name:"Requested",sts:["idea","script","shoot"],k:"var(--ink-3)"},{id:"making",name:"Making",sts:["edit","changes"],k:"var(--edit)"},
+-  {id:"review",name:"To review",sts:["review"],k:"var(--review)"},{id:"ready",name:"Approved",sts:["approved","scheduled"],k:"var(--ready)"},{id:"live",name:"Live",sts:["posted"],k:"var(--pink)"}];
++  {id:"review",name:"To review",sts:["review"],k:"var(--review)"},{id:"ready",name:"Approved",sts:["approved","scheduled"],k:"var(--ready)"},{id:"live",name:"Live",sts:["posted"],k:"var(--pink)"},
++  {id:"hq",name:"MLL HQ review",sts:["hq"],k:"var(--sched)"},{id:"done",name:"Completed",sts:["done"],k:"var(--blue)"}];
++// An MLL product design (type Design, series Product, brand MLL) goes, once the team approves it, to MLL HQ
++// (status hq) and is Completed when HQ approves it. Everything else is Approved as before. doneFrom keeps
++// the status a Completed item came from, so Reopen can put it back.
++const needsHQ=it=>!!it&&it.type==="design"&&it.series==="product"&&(it.brand||"mll")==="mll";
++const approveTo=it=>needsHQ(it)?"hq":"approved";
+ const stMap=Object.fromEntries(STATUSES.map(s=>[s.id,s]));
+ const pMap=Object.fromEntries(PLATFORMS.map(s=>[s.id,s]));
+ 
+@@ -112,6 +119,8 @@ function normalize(id,d){
+     changesBy:String(d.changesBy||""), changesAt:Number(d.changesAt)||0,
+     postAt:Number(d.postAt)||0, scheduledBy:String(d.scheduledBy||""), scheduledAt:Number(d.scheduledAt)||0, remindedAt:Number(d.remindedAt)||0,
+     postUrl:/^https?:\/\//i.test(String(d.postUrl||""))?String(d.postUrl).slice(0,500):"",
++    doneFrom:typeof d.doneFrom==="string"&&/^[a-z]{2,12}$/.test(d.doneFrom)?d.doneFrom:"", doneAt:Number(d.doneAt)||0,
++    hqSentAt:Number(d.hqSentAt)||0, hqAt:Number(d.hqAt)||0, hqBy:String(d.hqBy||""),
+     storyLink:/^https?:\/\/\S+$/i.test(String(d.storyLink||""))?String(d.storyLink).slice(0,500):"", storyAt:Number(d.storyAt)||0, storyBy:String(d.storyBy||""),
+     storyProduct:/^[a-z0-9][a-z0-9-]{0,200}$/i.test(String(d.storyProduct||""))?String(d.storyProduct):"", storyFrom:["web","shopee","other"].includes(d.storyFrom)?d.storyFrom:"",
+     createdBy:String(d.createdBy||""), created:Number(d.created)||0,
+@@ -122,7 +131,7 @@ const codeNum=(c,pre)=>{ const m=new RegExp("^"+(pre||"GZ")+"(\\d+)$").exec(c||"
+ // next code of the brand's own series (GZ… for MLL, HF… for Hofmann), counted over every item, not just the ones shown
+ function nextCode(brand){ const pre=(bMap[brand]||bMap.mll).prefix; let max=0; (raw.items||items).forEach(i=>{ max=Math.max(max,codeNum(i.code,pre)) }); return pre+String(max+1).padStart(3,"0") }
+ const fileSafe=t=>String(t||"").replace(/[\/\\:*?"<>|]+/g,"-").replace(/\s+/g," ").trim().slice(0,60);
+-const STAMP_KEYS=["approvedBy","approvedAt","postedAt","postedBy","submittedBy","submittedAt","submittedV","changesBy","changesAt","postAt","scheduledBy","scheduledAt","remindedAt","postUrl","storyLink","storyAt","storyBy","storyProduct","storyFrom"];
++const STAMP_KEYS=["approvedBy","approvedAt","postedAt","postedBy","submittedBy","submittedAt","submittedV","changesBy","changesAt","postAt","scheduledBy","scheduledAt","remindedAt","postUrl","storyLink","storyAt","storyBy","doneFrom","doneAt","hqSentAt","hqAt","hqBy","storyProduct","storyFrom"];
+ /* Who moved an item into a status, and when. Feeds the notifications. */
+ function stamp(st,id){
+   const t=Date.now(), me=myId||"";
+@@ -131,6 +140,8 @@ function stamp(st,id){
+   if(st==="approved") return {approvedBy:me,approvedAt:t};
+   if(st==="scheduled") return {scheduledBy:me,scheduledAt:t};
+   if(st==="posted") return {postedBy:me,postedAt:t};
++  if(st==="done") return {approvedBy:me,approvedAt:t,doneAt:t};
++  if(st==="hq") return {approvedBy:me,approvedAt:t,hqSentAt:t};
+   return {};
+ }
+ function loadCache(){ try{const raw=localStorage.getItem(CACHE_KEY); if(!raw) return; items=new Map(JSON.parse(raw).map(x=>[x.id,normalize(x.id,x)]))}catch(e){} }
+@@ -146,7 +157,7 @@ const fbFor=id=>feedback.filter(f=>f.item===id).sort((a,b)=>a.at-b.at);
+ function visible(it){ return (filters.size===0||filters.has(it.series))&&(!teamF||it.team===teamF||it.team==="both") }
+ function sorted(list){ return list.sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||a.created-b.created) }
+ 
+-const stLabel=it=>it.status==="scheduled"&&it.postAt?"Scheduled "+hm(it.postAt):it.status==="posted"&&it.team==="ecomm"?"Live":stMap[it.status].name;
++const stLabel=it=>it.status==="scheduled"&&it.postAt?"Scheduled "+hm(it.postAt):it.status==="posted"&&it.team==="ecomm"?"Live":it.status==="done"&&it.hqAt?"HQ approved · Completed":stMap[it.status].name;
+ function chip(it,showDate,extra){
+   const s=sMap[it.series];
+   const meta=[];
+@@ -156,13 +167,13 @@ function chip(it,showDate,extra){
+   if(view!=="pipeline") meta.push(stLabel(it)); else if(it.status==="scheduled"&&it.postAt) meta.push(hm(it.postAt));
+   if(!showDate&&view==="calendar"){ const vs0=vFor(it.id); const open0=fbFor(it.id).filter(f=>!f.done).length;
+     const dueOnly=!it.date&&!!it.due;   // no post date yet: shown on its first-cut day
+-    return '<button class="chip s-'+it.status+(it.status==="posted"?" posted":"")+(dueOnly?" dueonly":"")+(extra||"")+'" draggable="'+(!readOnly)+'" data-id="'+esc(it.id)+'" style="--c:'+s.c+'" title="'+esc(s.name+(it.code?" · "+it.code:"")+(dueOnly?" · first cut due, no post date yet":""))+'">'+
++    return '<button class="chip s-'+it.status+(it.status==="posted"||it.status==="done"?" posted":"")+(dueOnly?" dueonly":"")+(extra||"")+'" draggable="'+(!readOnly)+'" data-id="'+esc(it.id)+'" style="--c:'+s.c+'" title="'+esc(s.name+(it.code?" · "+it.code:"")+(dueOnly?" · first cut due, no post date yet":""))+'">'+
+       '<span class="t">'+brandTag(it)+esc(it.title)+'</span><span class="m">'+esc((dueOnly?"First cut due · ":"")+(isCr()&&it.team==="ecomm"?"E-com · ":isCr()&&it.team==="both"?"E-com & Mk · ":"")+(it.type==="design"?"Design · ":"")+stLabel(it))+'</span>'+(open0?'<span class="flag">'+open0+' to fix</span>':"")+'</button>'; }
+   const vs=vFor(it.id); if(vs.length) meta.push("v"+vs[0].n);
+   if(it.due&&["idea","script","shoot","edit","changes"].includes(it.status)) meta.push("Due "+shortDate(it.due));
+ 
+   const open=fbFor(it.id).filter(f=>!f.done).length;
+-  return '<button class="chip s-'+it.status+(it.status==="posted"?" posted":"")+(extra||"")+'" draggable="'+(!readOnly)+'" data-id="'+esc(it.id)+'" style="--c:'+s.c+'" title="'+esc(s.name)+'">'+
++  return '<button class="chip s-'+it.status+(it.status==="posted"||it.status==="done"?" posted":"")+(extra||"")+'" draggable="'+(!readOnly)+'" data-id="'+esc(it.id)+'" style="--c:'+s.c+'" title="'+esc(s.name)+'">'+
+     '<span class="t">'+brandTag(it)+esc(it.title)+'</span><span class="m">'+esc(meta.join(", "))+(open?' <span class="flag">'+open+' to fix</span>':"")+'</span></button>';
+ }
+ 
+@@ -234,7 +245,7 @@ function stCls(list){
+   list=list||[];
+   if(list.some(i=>i.status==="edit"||i.status==="changes")) return " st-edit";
+   if(list.some(i=>i.status==="review")) return " st-review";
+-  if(list.some(i=>["approved","scheduled"].includes(i.status))) return " st-ready";
++  if(list.some(i=>["approved","hq","scheduled"].includes(i.status))) return " st-ready";
+   return "";
+ }
+ const LEGEND='<div class="legend"><span><i style="--k:var(--edit)"></i>Editing or needs changes</span><span><i style="--k:var(--review)"></i>In review</span><span><i style="--k:var(--ready)"></i>Approved, ready to post</span></div>';
+@@ -286,7 +297,7 @@ try{ const p=JSON.parse(localStorage.getItem(PIPE_KEY)||"{}")||{}; ["mode","sort
+ function savePipe(){ try{ localStorage.setItem(PIPE_KEY,JSON.stringify({mode:pipe.mode,sort:pipe.sort,dir:pipe.dir,stage:pipe.stage})) }catch(e){} }
+ const fileOf=it=>{ const v=vFor(it.id).find(v=>v.link); return v?v.link.split(/[\\/]/).pop():"" };
+ function progHtml(it){
+-  const at=it.status==="changes"?STEPS.indexOf("review"):STEPS.indexOf(it.status), k=ST_K[it.status]||"var(--ink-3)";
++  const at=it.status==="changes"?STEPS.indexOf("review"):it.status==="done"?STEPS.length-1:it.status==="hq"?STEPS.indexOf("approved"):STEPS.indexOf(it.status), k=ST_K[it.status]||"var(--ink-3)";
+   return '<span class="prog" style="--k:'+k+'" aria-label="'+esc(stLabel(it))+', step '+(at+1)+' of '+STEPS.length+'">'+STEPS.map((s,i)=>'<i class="'+(i<at?"done":i===at?"now":"")+'"></i>').join("")+'</span><span class="plst'+(it.status==="changes"?" warn":"")+'">'+esc(it.status==="changes"?"Needs changes":stLabel(it))+'</span>';
+ }
+ function renderPipeline(){
+@@ -349,9 +360,9 @@ function renderPipeList(){
+   const body=$("plBody"); if(!body) return;
+   const q=pipe.q.trim().toLowerCase();
+   let list=[...items.values()].filter(visible).filter(it=>
+-    (!pipe.stage||(pipe.stage==="open"?it.status!=="posted":it.status===pipe.stage))&&
++    (!pipe.stage||(pipe.stage==="open"?it.status!=="posted"&&it.status!=="done":it.status===pipe.stage))&&
+     (!q||(it.code+" "+it.title+" "+fileOf(it)).toLowerCase().includes(q)));
+-  const rank=it=>it.status==="changes"?STEPS.indexOf("review")+.5:STEPS.indexOf(it.status);
++  const rank=it=>it.status==="changes"?STEPS.indexOf("review")+.5:it.status==="done"?STEPS.length-1:it.status==="hq"?STEPS.indexOf("approved")+.5:STEPS.indexOf(it.status);
+   const key={code:it=>it.code?Number(it.code.slice(2)):1e9,title:it=>it.title.toLowerCase(),prog:rank,date:it=>it.date||"9999"}[pipe.sort]||(it=>0);
+   list.sort((a,b)=>{ const x=key(a), y=key(b); return (x<y?-1:x>y?1:0)*pipe.dir||a.created-b.created });
+   const th=(k,label)=>'<button type="button" data-ps="'+k+'" class="'+(pipe.sort===k?"on":"")+'">'+label+(pipe.sort===k?(pipe.dir>0?" ↑":" ↓"):"")+'</button>';
+@@ -548,7 +559,7 @@ function openItem(id,presetDate,presetProduct){
+     type:myRole()==="ecomm"?"design":"video",sizes:[],sizeNote:"",refs:[],team:isMk()?myRole():(teamF||"marketing"),brand:brandF||"mll"};
+   if(!it) return;
+   $("fTitle").value=it.title==="Untitled"&&id?"":it.title;
+-  $("fStatus").querySelectorAll("option").forEach(o=>{ o.disabled=o.value!==it.status&&(o.value==="scheduled"||isCr()&&["approved","posted"].includes(o.value)) });
++  $("fStatus").querySelectorAll("option").forEach(o=>{ o.disabled=o.value!==it.status&&(o.value==="scheduled"||isCr()&&["approved","hq","posted","done"].includes(o.value)) });
+   $("fTeamWrap").hidden=!isCr(); $("fTeam").value=it.team||(isMk()?myRole():"marketing");
+   $("fBrandWrap").hidden=!brandsOn(); $("fBrand").value=it.brand||"mll";
+   $("fSeries").value=it.series; $("fStatus").value=it.status; $("fDate").value=it.date; $("fDue").value=it.due||""; $("fNotes").value=it.notes; $("fCaption").value=it.caption||"";
+@@ -626,11 +637,33 @@ async function saveItem(close){
+ }
+ function setStatusFor(id,st,useForm){
+   const prev=items.get(id); if(!prev) return;
++  if(st==="approved") st=approveTo(prev);
+   const inDlg=useForm&&$("dlg").open&&editingId===id;
+   const next={...(inDlg?formData(prev,id):prev),status:st,...stamp(st,id)};
++  if(st==="done"&&prev.status!=="done") next.doneFrom=prev.status;
+   if(inDlg) $("fStatus").value=st;
+   persist(id,next);
+-  if(st==="approved"||st==="posted") catMove("hop");
++  if(st==="approved"||st==="posted"||st==="done") catMove("hop");
++}
++
++// MLL HQ's answer on a product design: approved → Completed; changes → Needs changes; null = undo the team's
++// approval (back to In review)
++function hqDecide(id,ok){
++  const prev=items.get(id); if(!prev||prev.status!=="hq") return;
++  const me=myId||"", t=Date.now(); let next, msg;
++  if(ok===true){ next={...prev,status:"done",hqBy:me,hqAt:t,doneAt:t,doneFrom:"hq"}; msg="Approved by MLL HQ. Completed."; catMove("hop") }
++  else if(ok===false){ next={...prev,status:"changes",changesBy:me,changesAt:t,hqSentAt:0}; msg="Sent back for changes from MLL HQ." }
++  else { next={...prev,status:"review",approvedBy:"",approvedAt:0,hqSentAt:0}; msg="Back to review." }
++  if($("dlg").open&&editingId===id) $("fStatus").value=next.status;
++  persist(id,next); toast(msg);
++}
++// Completed back to what it was before (In review, or MLL HQ review), its approval cleared
++function reopenDone(id){
++  const prev=items.get(id); if(!prev||prev.status!=="done") return;
++  const back=stMap[prev.doneFrom]&&prev.doneFrom!=="done"?prev.doneFrom:"review";
++  const next={...prev,status:back,doneFrom:"",doneAt:0,hqAt:0,hqBy:""}; if(back!=="approved"&&back!=="hq"){ next.approvedBy=""; next.approvedAt=0 }
++  if($("dlg").open&&editingId===id) $("fStatus").value=back;
++  persist(id,next); toast("Reopened: back to "+stMap[back].name+".");
+ }
+ 
+ /* Attachments and video times */
+@@ -852,8 +885,9 @@ const QGROUPS=[
+   {id:"changes",name:"Needs changes",k:"var(--edit)"},
+   {id:"edit",name:"Editing",k:"var(--ink-3)"},
+   {id:"approved",name:"Approved",k:"var(--ready)"},
++  {id:"hq",name:"MLL HQ review",k:"var(--sched)"},
+   {id:"scheduled",name:"Scheduled",k:"var(--sched)"}];
+-const qgroups=()=>isEc()?[{id:"review",name:"To review",sts:["review"],k:"var(--review)"},{id:"changes",name:"Being fixed",sts:["changes","edit"],k:"var(--edit)"},{id:"approved",name:"Approved",sts:["approved","scheduled"],k:"var(--ready)"}]
++const qgroups=()=>isEc()?[{id:"review",name:"To review",sts:["review"],k:"var(--review)"},{id:"changes",name:"Being fixed",sts:["changes","edit"],k:"var(--edit)"},{id:"approved",name:"Approved",sts:["approved","scheduled"],k:"var(--ready)"},{id:"hq",name:"MLL HQ review",sts:["hq"],k:"var(--sched)"}]
+   :QGROUPS.map(g=>({...g,sts:[g.id]}));
+ const groupOf=st=>(qgroups().find(g=>g.sts.includes(st))||{id:st}).id;
+ function setHTML(el,h){ if(el._h!==h){ el.innerHTML=h; el._h=h } }
+@@ -1038,6 +1072,10 @@ function renderDesk(){
+   else if(st==="changes"){ k="var(--edit)"; head="Needs changes"; sub=[it.changesBy?who(it.changesBy):"",open?open+" to fix":"All fixed, send the new version"].filter(Boolean).join(" · "); acts=submit; }
+   else if(st==="review"){ k="var(--review)"; head="In review"; sub=[latest?"v"+latest.n:"",by(it.submittedBy,it.submittedAt)].filter(Boolean).join(" · "); if(can&&!cr) acts='<button class="btn stop" data-act="changes">Ask for changes</button><button class="btn go" data-act="approve">Approve</button>'; }
+   else if(st==="approved"){ k="var(--ready)"; head="Approved"; sub=by(it.approvedBy,it.approvedAt); if(can&&!cr) acts='<button class="btn" data-act="reopen">Back to editing</button><button class="btn go" data-act="gopub">'+(it.team==="ecomm"?"Mark live":"Schedule")+'</button>'; }
++  else if(st==="hq"){ k="var(--sched)"; head="Review by MLL HQ"; sub=["Approved by the team",by(it.approvedBy,it.approvedAt)].filter(Boolean).join(" · ");
++    if(can&&!cr) acts='<button class="btn" data-act="unhq">Back to review</button><button class="btn stop" data-act="hqno">HQ wants changes</button><button class="btn go" data-act="hqok">HQ approved</button>'; }
++  else if(st==="done"){ k="var(--blue)"; head=it.hqAt?"Approved by MLL HQ & Completed":"Completed"; sub=it.hqAt?["MLL HQ approved",by(it.hqBy,it.hqAt)].filter(Boolean).join(" · "):["Approved",by(it.approvedBy,it.approvedAt||it.doneAt)].filter(Boolean).join(" · ");
++    if(can&&!cr) acts='<button class="btn" data-act="undone">Reopen ('+esc((stMap[it.doneFrom]||stMap.review).name)+')</button>'; }
+   else if(st==="scheduled"){ const due=it.postAt&&it.postAt<=Date.now(); k=due?"var(--pink)":"var(--sched)"; head=due?"Time to post":"Scheduled"; sub=[it.postAt?postWhen(it.postAt):"",it.platforms.map(p=>pMap[p].s).join(", ")].filter(Boolean).join(" · "); if(can&&!cr) acts='<button class="btn go" data-act="gopub">Open Publish</button>'; }
+   else { k="var(--blue)"; head=it.team==="ecomm"?"Live":"Posted"; sub=it.postedAt?fmtTime(it.postedAt):""; if(it.postUrl) acts='<a class="btn sm" href="'+esc(it.postUrl)+'" target="_blank" rel="noopener">'+(it.team==="ecomm"?"Open listing ↗":"Open post ↗")+'</a>'; }
+   setHTML($("vStatus"),'<div class="banner" style="--k:'+k+'"><div><b>'+esc(head)+'</b><span>'+esc(sub)+'</span></div>'+(acts?'<div class="acts">'+acts+'</div>':"")+'</div>');
+@@ -1215,6 +1253,12 @@ function renderPublish(){
+   const wentOut=it.status==="scheduled"&&it.postAt>0&&it.postAt<=now?it.postAt:now;
+   const banner=(k,b,t,extra)=>'<div class="banner" style="--k:'+k+';margin-top:14px"><div><b>'+esc(b)+'</b>'+(t?'<span>'+esc(t)+'</span>':"")+'</div>'+(extra?'<div class="acts">'+extra+'</div>':"")+'</div>';
+   $("capWrap").hidden=it.team==="ecomm";
++  if(it.status==="hq"){   // a product design waiting for MLL HQ
++    setHTML(box,banner("var(--sched)","Review by MLL HQ",["Approved by the team",it.approvedAt?fmtTime(it.approvedAt):""].filter(Boolean).join(" · "),
++      canP?'<button class="btn sm stop" type="button" data-pub="hqno">HQ wants changes</button><button class="btn sm go" type="button" data-pub="hqok">HQ approved</button>':"")); return }
++  if(it.status==="done"){   // a finished design: nothing to post; it can be reopened
++    setHTML(box,banner("var(--blue)",it.hqAt?"Approved by MLL HQ & Completed":"Completed",it.hqAt?"MLL HQ approved · "+fmtTime(it.hqAt):["Approved",it.approvedAt||it.doneAt?fmtTime(it.approvedAt||it.doneAt):""].filter(Boolean).join(" · "),
++      canP?'<button class="btn sm" type="button" data-pub="undone">Reopen ('+esc((stMap[it.doneFrom]||stMap.review).name)+')</button>':"")); return }
+   if(it.team==="ecomm"){
+     if(it.status==="posted"){ setHTML(box,banner("var(--blue)","Live",it.postedAt?fmtTime(it.postedAt):"",it.postUrl?'<a class="btn sm" href="'+esc(it.postUrl)+'" target="_blank" rel="noopener">Open listing ↗</a>':"")+
+       (canP?'<div class="pubdone pubredate"><span class="hint">Went live</span>'+whenIn(it.postedAt||now,'<button class="btn ghost sm" type="button" data-pub="redate">Change</button>')+'</div>':"")); return }
+@@ -1300,6 +1344,13 @@ $("pubInfo").addEventListener("click",e=>{
+     persist(id,next); toast((prev.status==="scheduled"?"Moved to ":"Scheduled for ")+postWhen(at)+".");
+   }else if(act==="unschedule"){
+     $("fStatus").value="approved"; persist(id,{...base,status:"approved",postAt:0,remindedAt:0}); toast("Unscheduled.");
++  }else if(act==="undone"){
++    reopenDone(id); renderPublish();
++  }else if(act==="hqok"){
++    hqDecide(id,true); renderPublish();
++  }else if(act==="hqno"){
++    if(!fbFor(id).filter(f=>!f.done).length){ toast("Write what MLL HQ wants changed in Review > Feedback first."); return }
++    hqDecide(id,false); renderPublish();
+   }else if(act==="posted"||act==="redate"){
+     // The date and time it went out (back-dating allowed, the future not); empty boxes = now
+     const pd=($("pubPDate")||{}).value||"", pt=($("pubPTime")||{}).value||"";
+@@ -1527,7 +1578,7 @@ const IC={
+   next:ic('<path d="M5 12h14M13 6l6 6-6 6"/>')
+ };
+ const ST1={idea:"Idea",script:"Script",shoot:"Shoot",edit:"Edit",review:"Review",changes:"Fix",approved:"Ready",scheduled:"Scheduled",posted:"Live"};
+-const ST_K={idea:"var(--ink-3)",script:"var(--ink-3)",shoot:"var(--ink-3)",edit:"var(--edit)",changes:"var(--edit)",review:"var(--review)",approved:"var(--ready)",scheduled:"var(--sched)",posted:"var(--pink)"};
++const ST_K={idea:"var(--ink-3)",script:"var(--ink-3)",shoot:"var(--ink-3)",edit:"var(--edit)",changes:"var(--edit)",review:"var(--review)",approved:"var(--ready)",hq:"var(--sched)",scheduled:"var(--sched)",posted:"var(--pink)",done:"var(--blue)"};
+ const ago=ms=>{ const m=Math.max(0,Math.round((Date.now()-ms)/60000)); return m<1?"now":m<60?m+"m":m<1440?Math.round(m/60)+"h":Math.round(m/1440)+"d" };
+ const byDue=(a,b)=>(a.due||a.date||"9999").localeCompare(b.due||b.date||"9999")||(a.date||"9999").localeCompare(b.date||"9999");
+ function nextUp(){
+@@ -2125,10 +2176,18 @@ $("desk").addEventListener("click",e=>{
+   const a=e.target.closest("[data-act]");
+   if(a){
+     const act=a.dataset.act;
+-    if(["approve","changes","reopen","gopub"].includes(act)&&isCr()){ toast("Only the team that asked for it can do that."); return }
++    if(["approve","changes","reopen","gopub","undone","hqok","hqno","unhq"].includes(act)&&isCr()){ toast("Only the team that asked for it can do that."); return }
+     if(act==="submit"&&isMk()){ toast("The content team sends videos for review."); return }
+     if(act==="submit"){ setStatusFor(id,"review"); toast("Sent for review. "+(TEAMS[(items.get(id)||{}).team]||"Marketing")+(((items.get(id)||{}).team==="both")?" get":" gets")+" a notification."); }
+-    else if(act==="approve"){ setStatusFor(id,"approved"); toast("Approved. The file moves to "+((items.get(id)||{}).brand==="hofmann"?"Hofmann Approve":"MLL Approve")+" shortly."); }
++    else if(act==="approve"){ const to=approveTo(items.get(id)), dz=to!=="approved"; setStatusFor(id,"approved");
++      toast((to==="hq"?"Approved. Now it waits for MLL HQ":"Approved")+". The "+(dz||(items.get(id)||{}).type==="design"?"pictures move":"file moves")+" to "+((items.get(id)||{}).brand==="hofmann"?"Hofmann Approve":"MLL Approve")+" shortly."); }
++    else if(act==="hqok"){ hqDecide(id,true); }
++    else if(act==="hqno"){
++      if(!fbFor(id).filter(f=>!f.done).length){ toast("Write what MLL HQ wants changed in Feedback first."); $("fbText").focus(); return }
++      hqDecide(id,false);
++    }
++    else if(act==="unhq"){ hqDecide(id,null); }
++    else if(act==="undone"){ reopenDone(id); }
+     else if(act==="changes"){
+       if(!fbFor(id).filter(f=>!f.done).length){ toast("Write what needs to change in Feedback first."); $("fbText").focus(); return }
+       setStatusFor(id,"changes"); toast("Sent back for changes.");
+@@ -2385,7 +2444,9 @@ document.addEventListener("drop",e=>{
+   const next={...it};
+   if(t.classList.contains("col")){ if(it.status===t.dataset.status) return;
+     if(t.dataset.status==="scheduled"){ if(isMk()&&!readOnly){ openItem(it.id); setTab("publish"); toast("Pick a time to schedule it.") } else toast("Marketing sets the posting time."); return }
+-    if(isCr()&&["approved","posted"].includes(t.dataset.status)){ toast("Only the team that asked for it can approve or mark it posted."); return } Object.assign(next,{status:t.dataset.status},stamp(t.dataset.status,it.id)); }
++    if(isCr()&&["approved","hq","posted","done"].includes(t.dataset.status)){ toast("Only the team that asked for it can approve or mark it posted."); return }
++    const to=t.dataset.status==="approved"?approveTo(it):t.dataset.status; if(it.status===to) return;
++    Object.assign(next,{status:to},stamp(to,it.id)); if(to==="done") next.doneFrom=it.status; }
+   else { const d=t.dataset.date; if(!d||it.date===d) return; next.date=d;
+     if(it.status==="scheduled"&&it.postAt){ if(!isMk()){ toast("Marketing sets the posting time."); return } const o=new Date(it.postAt), nd=parse(d); nd.setHours(o.getHours(),o.getMinutes(),0,0); Object.assign(next,{postAt:nd.getTime(),remindedAt:0,scheduledBy:myId||"",scheduledAt:Date.now()}) } }
+   persist(it.id,next);
+diff --git a/config.js b/config.js
+index a5456c4..719b538 100644
+--- a/config.js
++++ b/config.js
+@@ -6,5 +6,5 @@ window.GZ_CONFIG = {
+   // SHA-256 of the studio owner's email (so the email itself is not public)
+   ownerEmailSha256: "6e6f33bab5bbf2fd62cde03a1cf40cba382d574c995db1fbbc3b0ce5dcc01f21",
+   vapidPublicKey: "BDktANBIHSIz7yWOwdxc3uq34SUcf9_xO6Kc5km1LQo7kymwZzdc9ONNwJhiZUT69BJsyjtJQZD9p49Tg1hHaQM",
+-  version: "92"
++  version: "94"
+ };
+diff --git a/nas/gz.py b/nas/gz.py
+index 34e981b..906badb 100644
+--- a/nas/gz.py
++++ b/nas/gz.py
+@@ -28,10 +28,11 @@ BRANDS = [
+ ]
+ B = {b["id"]: b for b in BRANDS}
+ STATUSES = [("idea", "Idea"), ("script", "Scripting"), ("shoot", "Shooting"), ("edit", "Editing"), ("review", "In review"),
+-            ("changes", "Needs changes"), ("approved", "Approved"), ("scheduled", "Scheduled"), ("posted", "Posted")]
++            ("changes", "Needs changes"), ("approved", "Approved"), ("hq", "MLL HQ review"), ("scheduled", "Scheduled"),
++            ("posted", "Posted"), ("done", "Completed")]
+ ST = dict(STATUSES)
+ STAGES = {"todo": ["idea", "script", "shoot"], "making": ["edit", "changes"], "review": ["review"],
+-          "ready": ["approved", "scheduled"], "live": ["posted"]}
++          "ready": ["approved", "hq", "scheduled"], "live": ["posted", "done"]}
+ PLATFORMS = [
+     ("reel", "Instagram Reels", ""), ("story", "Instagram Story", ""), ("carousel", "Instagram Carousel (post)", ""),
+     ("tt_gz", "TikTok Main · @gearizo", "mll"), ("tt_my", "TikTok CN · @gearizomy", "mll"), ("tt_sg", "TikTok SG · @gearizo.sg", "mll"),
+@@ -224,7 +225,7 @@ def cmd_list(a):
+             continue
+         if want is not None and st not in want:
+             continue
+-        if want is None and not a.all and st == "posted":
++        if want is None and not a.all and st in ("posted", "done"):
+             continue
+         if a.feedback and not openfb.get(k):
+             continue
+diff --git a/nas/nas_preview.py b/nas/nas_preview.py
+index 07fea39..7655646 100644
+--- a/nas/nas_preview.py
++++ b/nas/nas_preview.py
+@@ -139,7 +139,7 @@ def match_item(filename, items):
+     best = max(len(norm(h["title"])) for h in hits)
+     hits = [h for h in hits if len(norm(h["title"])) == best]
+     if len(hits) > 1:
+-        hits = [h for h in hits if h.get("status") != "posted"]
++        hits = [h for h in hits if h.get("status") not in ("posted", "done")]
+     return hits[0]["id"] if len(hits) == 1 else None
+ 
+ 
+diff --git a/nas/nas_sync.py b/nas/nas_sync.py
+index 0e91d6c..68be099 100644
+--- a/nas/nas_sync.py
++++ b/nas/nas_sync.py
+@@ -151,7 +151,7 @@ def move_cover(item_id, it):
+ 
+ def move_approved(items, versions):
+     for item_id, it in items.items():
+-        if it.get("status") not in ("approved", "scheduled", "posted"):
++        if it.get("status") not in ("approved", "hq", "scheduled", "posted", "done"):   # hq = with MLL HQ, done = a completed design
+             continue
+         move_cover(item_id, it)
+         mine = [(vid, v) for vid, v in versions.items() if v.get("item") == item_id]
+@@ -305,7 +305,7 @@ def handle_tiktok_file(f, items, versions):
+                 pass
+     old = (v.get("tt") or {}).get("asset") or ""
+     tt = {"link": f["path"], "name": f["name"], "asset": asset, "size": f["size"], "mtime": f["mtime"],
+-          "at": int(time.time() * 1000), "late": it.get("status") in ("approved", "scheduled", "posted")}
++          "at": int(time.time() * 1000), "late": it.get("status") in ("approved", "hq", "scheduled", "posted", "done")}
+     merge("versions", vid, {"tt": tt})
+     v["tt"] = tt
+     if old.startswith("/_blob/") and old != asset:
+diff --git a/supabase/functions/notify/index.ts b/supabase/functions/notify/index.ts
+index 6592113..1b88494 100644
+--- a/supabase/functions/notify/index.ts
++++ b/supabase/functions/notify/index.ts
+@@ -105,6 +105,9 @@ async function describe(type: string, rec: Doc, old: Doc | null, roleOf: Record<
+       if (d.status === "review") return { role: itemTeam, body: `${await nameOf(d.submittedBy || actor)} sent ${title}` + (d.submittedV ? ` v${d.submittedV}` : "") + " for review", url: "./#review", tag: "item-" + rec.id };
+       if (d.status === "changes") return { role: "content", body: `${await nameOf(d.changesBy || actor)} asked for changes on ${title}`, url: "./#review", tag: "item-" + rec.id };
+       if (d.status === "approved") return { role: "content", body: `${await nameOf(d.approvedBy || actor)} approved ${title}`, url: "./#review", tag: "item-" + rec.id };
++      if (d.status === "hq") return { role: "content", body: `${await nameOf(d.approvedBy || actor)} approved ${title}; it's with MLL HQ now`, url: "./#review", tag: "item-" + rec.id };
++      if (d.status === "done" && Number(d.hqAt)) return { role: "content", body: `MLL HQ approved ${title}: completed`, url: "./#review", tag: "item-" + rec.id };
++      if (d.status === "done") return { role: "content", body: `${await nameOf(d.approvedBy || actor)} approved ${title}: completed`, url: "./#review", tag: "item-" + rec.id };
+       if (d.status === "posted" && d.postedBy === "auto") return { users: Object.keys(roleOf).filter((id) => roleOf[id] !== "hr"), body: `Posted ${title} automatically` + (plats(d) ? ` on ${plats(d)}` : ""), url: "./#review/" + rec.id, tag: "item-" + rec.id };
+       if (d.status === "posted") return { role: "content", body: `${await nameOf(d.postedBy || actor)} posted ${title}` + (plats(d) ? ` on ${plats(d)}` : ""), url: "./#review/" + rec.id, tag: "item-" + rec.id };
+       return null;
+-- 
+2.43.0
+
