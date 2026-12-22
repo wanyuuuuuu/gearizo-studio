@@ -139,7 +139,7 @@ def match_item(filename, items):
     best = max(len(norm(h["title"])) for h in hits)
     hits = [h for h in hits if len(norm(h["title"])) == best]
     if len(hits) > 1:
-        hits = [h for h in hits if h.get("status") != "posted"]
+        hits = [h for h in hits if h.get("status") not in ("posted", "done")]
     return hits[0]["id"] if len(hits) == 1 else None
 
 

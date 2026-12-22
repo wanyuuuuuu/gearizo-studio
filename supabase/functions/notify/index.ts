@@ -105,6 +105,9 @@ async function describe(type: string, rec: Doc, old: Doc | null, roleOf: Record<
       if (d.status === "review") return { role: itemTeam, body: `${await nameOf(d.submittedBy || actor)} sent ${title}` + (d.submittedV ? ` v${d.submittedV}` : "") + " for review", url: "./#review", tag: "item-" + rec.id };
       if (d.status === "changes") return { role: "content", body: `${await nameOf(d.changesBy || actor)} asked for changes on ${title}`, url: "./#review", tag: "item-" + rec.id };
       if (d.status === "approved") return { role: "content", body: `${await nameOf(d.approvedBy || actor)} approved ${title}`, url: "./#review", tag: "item-" + rec.id };
+      if (d.status === "hq") return { role: "content", body: `${await nameOf(d.approvedBy || actor)} approved ${title}; it's with MLL HQ now`, url: "./#review", tag: "item-" + rec.id };
+      if (d.status === "done" && Number(d.hqAt)) return { role: "content", body: `MLL HQ approved ${title}: completed`, url: "./#review", tag: "item-" + rec.id };
+      if (d.status === "done") return { role: "content", body: `${await nameOf(d.approvedBy || actor)} approved ${title}: completed`, url: "./#review", tag: "item-" + rec.id };
       if (d.status === "posted" && d.postedBy === "auto") return { users: Object.keys(roleOf).filter((id) => roleOf[id] !== "hr"), body: `Posted ${title} automatically` + (plats(d) ? ` on ${plats(d)}` : ""), url: "./#review/" + rec.id, tag: "item-" + rec.id };
       if (d.status === "posted") return { role: "content", body: `${await nameOf(d.postedBy || actor)} posted ${title}` + (plats(d) ? ` on ${plats(d)}` : ""), url: "./#review/" + rec.id, tag: "item-" + rec.id };
       return null;

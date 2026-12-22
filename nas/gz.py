@@ -28,10 +28,11 @@ BRANDS = [
 ]
 B = {b["id"]: b for b in BRANDS}
 STATUSES = [("idea", "Idea"), ("script", "Scripting"), ("shoot", "Shooting"), ("edit", "Editing"), ("review", "In review"),
-            ("changes", "Needs changes"), ("approved", "Approved"), ("scheduled", "Scheduled"), ("posted", "Posted")]
+            ("changes", "Needs changes"), ("approved", "Approved"), ("hq", "MLL HQ review"), ("scheduled", "Scheduled"),
+            ("posted", "Posted"), ("done", "Completed")]
 ST = dict(STATUSES)
 STAGES = {"todo": ["idea", "script", "shoot"], "making": ["edit", "changes"], "review": ["review"],
-          "ready": ["approved", "scheduled"], "live": ["posted"]}
+          "ready": ["approved", "hq", "scheduled"], "live": ["posted", "done"]}
 PLATFORMS = [
     ("reel", "Instagram Reels", ""), ("story", "Instagram Story", ""), ("carousel", "Instagram Carousel (post)", ""),
     ("tt_gz", "TikTok Main · @gearizo", "mll"), ("tt_my", "TikTok CN · @gearizomy", "mll"), ("tt_sg", "TikTok SG · @gearizo.sg", "mll"),
@@ -224,7 +225,7 @@ def cmd_list(a):
             continue
         if want is not None and st not in want:
             continue
-        if want is None and not a.all and st == "posted":
+        if want is None and not a.all and st in ("posted", "done"):
             continue
         if a.feedback and not openfb.get(k):
             continue

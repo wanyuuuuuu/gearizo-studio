@@ -151,7 +151,7 @@ def move_cover(item_id, it):
 
 def move_approved(items, versions):
     for item_id, it in items.items():
-        if it.get("status") not in ("approved", "scheduled", "posted"):
+        if it.get("status") not in ("approved", "hq", "scheduled", "posted", "done"):   # hq = with MLL HQ, done = a completed design
             continue
         move_cover(item_id, it)
         mine = [(vid, v) for vid, v in versions.items() if v.get("item") == item_id]
@@ -305,7 +305,7 @@ def handle_tiktok_file(f, items, versions):
                 pass
     old = (v.get("tt") or {}).get("asset") or ""
     tt = {"link": f["path"], "name": f["name"], "asset": asset, "size": f["size"], "mtime": f["mtime"],
-          "at": int(time.time() * 1000), "late": it.get("status") in ("approved", "scheduled", "posted")}
+          "at": int(time.time() * 1000), "late": it.get("status") in ("approved", "hq", "scheduled", "posted", "done")}
     merge("versions", vid, {"tt": tt})
     v["tt"] = tt
     if old.startswith("/_blob/") and old != asset:
