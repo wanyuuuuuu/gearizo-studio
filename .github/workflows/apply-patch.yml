@@ -1,0 +1,66 @@
+# Apply a .patch file uploaded on GitHub's website, so updates need no Terminal.
+#
+# How to use: on the repo's page, Add file > Upload files, drop the .patch file, Commit changes.
+# This then applies it to main (like `git am -3`), removes the uploaded .patch file again, pushes, and asks
+# GitHub Pages to rebuild the studio. If a patch doesn't apply, the run shows a red X (and GitHub emails
+# you): nothing from that patch is changed, only the uploaded file is removed so it can be uploaded again.
+name: Apply uploaded patch
+
+on:
+  push:
+    branches: [main]
+    paths: ["*.patch", "patches/*.patch"]
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: apply-patch
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patches
+        id: apply
+        run: |
+          set -u
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          shopt -s nullglob
+          files=( *.patch patches/*.patch )
+          if [ ${#files[@]} -eq 0 ]; then echo "No patch files."; exit 0; fi
+          mkdir -p "$RUNNER_TEMP/p"
+          cp "${files[@]}" "$RUNNER_TEMP/p/"
+          git rm -q -- "${files[@]}"
+          git commit -q -m "Remove uploaded patch file(s) after applying"
+          failed=""
+          for f in "$RUNNER_TEMP"/p/*.patch; do
+            if git am -3 "$f"; then
+              echo "Applied $(basename "$f")"
+            else
+              git am --abort || true
+              failed="$failed $(basename "$f")"
+              echo "::error::$(basename "$f") didn't apply. Nothing from it was changed; ask Claude for a new patch."
+            fi
+          done
+          git push origin HEAD:main
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild the studio site
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "Pages will rebuild on its own."
+
+      - name: Report
+        if: steps.apply.outputs.failed != ''
+        run: |
+          echo "::error::Not applied:${{ steps.apply.outputs.failed }}"
+          exit 1
