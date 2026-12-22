@@ -2039,7 +2039,10 @@ $("vShoot").onclick=()=>{location.hash="shoots"};
 $("vEdit").onclick=()=>{location.hash="edit"};
 $("vPosted").onclick=()=>{location.hash="posted"};
 /* The Posted page (posted.js) reads the studio's data through this; it changes nothing. */
-window.gzPostedCtx=()=>({items,stats,jobs,sMap,LANGS,fmtN,esc,db,myId,mode,openItem:id=>{ openItem(id); setTab("publish") }});
+window.gzPostedCtx=()=>({items,stats,jobs,sMap,LANGS,fmtN,esc,db,myId,mode,openItem:id=>{ openItem(id); setTab("publish") },
+  // The picture for a post: its cover photo, else the first picture of the posted version (picture posts)
+  coverOf:it=>{ if(it.cover&&it.cover.id) return it.cover.id; const vs=vFor(it.id), v=vs.find(x=>it.submittedV&&x.n===it.submittedV)||vs[0];
+    const f=v&&(v.files||[]).find(x=>String(x.type||"").startsWith("image/")); return f?f.id:"" }});
 window.addEventListener("hashchange",()=>{ const h=hashView(); view=h.v; if(h.v==="review"&&h.a){ wantSel=h.a; selId=null; $("desk").classList.toggle("phone-detail",narrow.matches) } render(); window.scrollTo(0,0) });
 narrow.addEventListener("change",render);
 $("main").addEventListener("input",e=>{ if(e.target.id==="plQ"){ pipe.q=e.target.value; renderPipeList() } });

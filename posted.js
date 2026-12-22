@@ -26,7 +26,7 @@
   var COLS = [["code", "Post"], ["at", "Posted"], ["views", "Views"], ["v7", "7-day views"], ["reach", "Reach"], ["er", "Eng. rate"],
               ["ss", "Saves + shares"], ["watch", "Avg watch"]];
 
-  var st = { period: "30", plat: "all", sort: "at", dir: -1, review: null, reviewLoaded: false, busy: false, lang: "zh", err: "" };
+  var st = { cal: null, period: "30", plat: "all", sort: "at", dir: -1, review: null, reviewLoaded: false, busy: false, lang: "zh", err: "" };
   try { var saved = JSON.parse(localStorage.getItem("gz-posted-v1") || "{}"); ["period", "plat", "sort", "dir", "lang"].forEach(function (k) { if (saved[k] != null) st[k] = saved[k]; }); } catch (e) {}
   function remember() { try { localStorage.setItem("gz-posted-v1", JSON.stringify({ period: st.period, plat: st.plat, sort: st.sort, dir: st.dir, lang: st.lang })); } catch (e) {} }
 
@@ -41,9 +41,11 @@
   function dstr(ms) { var d = new Date(ms); return d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]; }
 
   /* ---------- one row per posted item ---------- */
-  function rowsFor() {
-    var now = Date.now(), from = 0;
-    if (st.period === "30") from = now - 30 * DAY;
+  // range: {from, to} for the calendar's month; otherwise the period picked at the top
+  function rowsFor(range) {
+    var now = Date.now(), from = 0, to = Infinity;
+    if (range) { from = range.from; to = range.to; }
+    else if (st.period === "30") from = now - 30 * DAY;
     else if (st.period === "90") from = now - 90 * DAY;
     else if (st.period === "month") { var d = new Date(); from = new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }
     var keys = (PLATS.find(function (p) { return p.id === st.plat; }) || PLATS[0]).keys;
@@ -51,7 +53,7 @@
     C.items.forEach(function (it) {
       if (it.status !== "posted" || it.team === "ecomm") return;
       var at = it.postedAt || it.postAt || 0;
-      if (!at || at < from) return;
+      if (!at || at < from || at >= to) return;
       var s = C.stats[it.id] || {}, p = s.p || {};
       var ks = Object.keys(p).filter(function (k) { return !keys || keys.indexOf(k) >= 0; });
       if (keys && !ks.length) return;     // not on that platform
@@ -199,6 +201,39 @@
       '<line x1="' + pad + '" x2="' + W + '" y1="' + my.toFixed(1) + '" y2="' + my.toFixed(1) + '" class="pmed"/></svg>' +
       '<div class="plegend">' + Object.keys(series).map(function (k) { var s = C.sMap[k] || {}; return '<span><i style="background:' + (s.c || "var(--ink-3)") + '"></i>' + esc(s.name || k) + "</span>"; }).join("") + "</div></div>";
   }
+  /* ---------- calendar: what went out each day, with its cover ---------- */
+  var MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function calendar() {
+    var now = new Date();
+    if (!st.cal) st.cal = { y: now.getFullYear(), m: now.getMonth() };
+    var y = st.cal.y, m = st.cal.m, first = new Date(y, m, 1), next = new Date(y, m + 1, 1);
+    var rows = rowsFor({ from: first.getTime(), to: next.getTime() }), byDay = {};
+    rows.forEach(function (r) { var d = new Date(r.at).getDate(); (byDay[d] = byDay[d] || []).push(r); });
+    Object.keys(byDay).forEach(function (d) { byDay[d].sort(function (a, b) { return a.at - b.at; }); });
+    var offset = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate(), cells = "";
+    var today = now.getFullYear() === y && now.getMonth() === m ? now.getDate() : 0;
+    var mv = median(rows.filter(function (r) { return r.views; }).map(function (r) { return r.views; })) || 0;
+    for (var i = 0; i < offset; i++) cells += '<div class="pcd empty"></div>';
+    for (var d = 1; d <= dim; d++) {
+      var list = byDay[d] || [];
+      cells += '<div class="pcd' + (d === today ? " today" : "") + (list.length ? " has" : "") + '"><span class="pcdn">' + d + "</span>" +
+        list.slice(0, 3).map(function (r) {
+          var cv = C.coverOf ? C.coverOf(r.it) : "", col = (C.sMap[r.series] || {}).c || "var(--ink-3)";
+          var flag = r.views && mv ? (r.views >= mv * 1.5 ? " up" : r.views <= mv * 0.5 ? " down" : "") : "";
+          return '<button type="button" class="pcp' + flag + '" data-open="' + esc(r.id) + '" style="--s:' + col + '" title="' +
+            esc((r.code ? r.code + " " : "") + r.title + " · " + (r.views != null ? n(r.views) + " views" : "no numbers yet")) + '">' +
+            (cv ? '<img src="/_blob/' + esc(cv) + '" alt="" loading="lazy">' : '<i>' + esc(r.code || "") + "</i>") +
+            (r.views != null ? "<b>" + n(r.views) + "</b>" : "") + "</button>";
+        }).join("") + (list.length > 3 ? '<span class="pcmore">+' + (list.length - 3) + "</span>" : "") + "</div>";
+    }
+    var tot = rows.reduce(function (a, r) { return a + (r.views || 0); }, 0);
+    return '<div class="pcard pcal"><div class="pcard-h"><b>Calendar</b><span class="pcalnav"><button type="button" class="btn sm ghost" data-cal="-1" aria-label="Previous month">‹</button>' +
+      "<strong>" + MON[m] + " " + y + '</strong><button type="button" class="btn sm ghost" data-cal="1" aria-label="Next month">›</button>' +
+      (today ? "" : '<button type="button" class="btn sm ghost" data-cal="0">This month</button>') + "</span>" +
+      '<span class="hint">' + rows.length + " posted · " + n(tot) + " views · green / red edge = 50% above / below the month's typical post</span></div>" +
+      '<div class="pcgrid">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (x) { return '<span class="pcdow">' + x + "</span>"; }).join("") + cells + "</div></div>";
+  }
+
   function table(rows) {
     var R = rows.slice().sort(function (a, b) {
       var k = st.sort, x = k === "code" ? (a.code + a.title) : a[k], y = k === "code" ? (b.code + b.title) : b[k];
@@ -256,6 +291,7 @@
       tile(pct(avg(ers)), "engagement rate", "likes, comments, shares, saves ÷ reach") +
       tile(n(ss), "saves + shares", "") +
       tile(ws.length ? secs(avg(ws.map(function (r) { return r.watch; }))) : "–", "avg watch", wp.length ? pct(avg(wp.map(function (r) { return r.watchPct; })), 0) + " of the video" : "Instagram & Facebook") + "</div>" +
+      calendar() +
       '<div class="pcols"><div class="pcard ptips"><div class="pcard-h"><b>What to do next</b><span class="hint">From the numbers in this period</span></div>' +
       tp.map(function (x) { return '<div class="ptip ' + x.k + '"><b>' + esc(x.t) + "</b><p>" + x.d + "</p></div>"; }).join("") + "</div>" + reviewHtml() + "</div>" +
       chart(withN) + table(rows) + breakdown(gs);
@@ -305,6 +341,12 @@
     if ((b = e.target.closest("[data-plat]"))) { st.plat = b.dataset.plat; remember(); render(); return; }
     if ((b = e.target.closest("[data-sort]"))) { var k = b.dataset.sort; st.dir = st.sort === k ? -st.dir : (k === "code" ? 1 : -1); st.sort = k; remember(); render(); return; }
     if ((b = e.target.closest("[data-review]"))) { writeReview(); return; }
+    if ((b = e.target.closest("[data-cal]"))) {
+      var step = Number(b.dataset.cal), now = new Date();
+      if (!step) st.cal = { y: now.getFullYear(), m: now.getMonth() };
+      else { var t = new Date(st.cal.y, st.cal.m + step, 1); st.cal = { y: t.getFullYear(), m: t.getMonth() }; }
+      render(); return;
+    }
     if ((b = e.target.closest("[data-open]"))) { C.openItem(b.dataset.open); }
   });
   document.addEventListener("keydown", function (e) {
@@ -347,6 +389,16 @@
       ".pgh .pgv{font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--ink-3)}",
       ".pgr{display:grid;grid-template-columns:minmax(90px,1.2fr) minmax(40px,1fr) 46px 46px 56px;gap:6px;align-items:center;font-size:12.5px;padding:3px 0;font-variant-numeric:tabular-nums}",
       ".pgn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}.pgn i{font-style:normal;color:var(--ink-3)}",
+      ".pcalnav{display:inline-flex;align-items:center;gap:6px}.pcalnav strong{font-size:15px;min-width:132px;text-align:center}",
+      ".pcgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.pcdow{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);padding:0 2px}",
+      ".pcd{min-height:96px;border-radius:12px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line);padding:5px;display:flex;flex-direction:column;gap:5px;min-width:0}.pcd.empty{background:none;box-shadow:none}",
+      ".pcd.today{box-shadow:inset 0 0 0 2px var(--pink,#EC4E8E)}.pcdn{font-size:12px;font-weight:600;color:var(--ink-2)}",
+      ".pcp{position:relative;display:block;width:100%;aspect-ratio:4/5;border:0;padding:0;border-radius:9px;overflow:hidden;background:var(--s);cursor:pointer;box-shadow:inset 0 0 0 2px transparent}",
+      ".pcp img{width:100%;height:100%;object-fit:cover;display:block}.pcp i{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;color:#fff}",
+      ".pcp b{position:absolute;left:3px;bottom:3px;padding:1px 5px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}",
+      ".pcp.up{outline:3px solid var(--ready,#1E8C6B);outline-offset:-3px}.pcp.down{outline:3px solid var(--danger,#C8314F);outline-offset:-3px}.pcp:hover{opacity:.85}",
+      ".pcmore{font-size:11px;font-weight:700;color:var(--ink-2);text-align:center}",
+      "@media(max-width:600px){.pcd{min-height:64px;padding:3px;gap:3px;border-radius:8px}.pcgrid{gap:3px}.pcp b{font-size:9px;padding:0 3px}.pcdow{font-size:9.5px}}",
       ".pgb{height:8px;border-radius:4px;background:var(--sunk);overflow:hidden}.pgb i{display:block;height:100%;background:var(--blue,#125F4E);border-radius:4px}.pgv{text-align:right;color:var(--ink-2)}"
     ].join("\n");
     document.head.appendChild(s);
