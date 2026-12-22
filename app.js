@@ -646,6 +646,13 @@ function setStatusFor(id,st,useForm){
   if(st==="approved"||st==="posted"||st==="done") catMove("hop");
 }
 
+// An MLL product design approved before the HQ step existed (or put back to Approved): send it to MLL HQ now
+function sendToHQ(id){
+  const prev=items.get(id); if(!prev||prev.status!=="approved") return;
+  const t=Date.now(), next={...prev,status:"hq",hqSentAt:t}; if(!next.approvedAt){ next.approvedAt=t; next.approvedBy=myId||"" }
+  if($("dlg").open&&editingId===id) $("fStatus").value="hq";
+  persist(id,next); toast("Sent to MLL HQ for review.");
+}
 // MLL HQ's answer on a product design: approved → Completed; changes → Needs changes; null = undo the team's
 // approval (back to In review)
 function hqDecide(id,ok){
@@ -1071,7 +1078,8 @@ function renderDesk(){
   else if(st==="edit"){ k="var(--edit)"; head="Editing"; sub=[latest?"v"+latest.n:"",due].filter(Boolean).join(" · ")||"No cut yet"; acts=submit; }
   else if(st==="changes"){ k="var(--edit)"; head="Needs changes"; sub=[it.changesBy?who(it.changesBy):"",open?open+" to fix":"All fixed, send the new version"].filter(Boolean).join(" · "); acts=submit; }
   else if(st==="review"){ k="var(--review)"; head="In review"; sub=[latest?"v"+latest.n:"",by(it.submittedBy,it.submittedAt)].filter(Boolean).join(" · "); if(can&&!cr) acts='<button class="btn stop" data-act="changes">Ask for changes</button><button class="btn go" data-act="approve">Approve</button>'; }
-  else if(st==="approved"){ k="var(--ready)"; head="Approved"; sub=by(it.approvedBy,it.approvedAt); if(can&&!cr) acts='<button class="btn" data-act="reopen">Back to editing</button><button class="btn go" data-act="gopub">'+(it.team==="ecomm"?"Mark live":"Schedule")+'</button>'; }
+  else if(st==="approved"){ k="var(--ready)"; head="Approved"; sub=by(it.approvedBy,it.approvedAt); if(can&&!cr) acts='<button class="btn" data-act="reopen">Back to editing</button>'+
+    (needsHQ(it)?'<button class="btn go" data-act="tohq">Send to MLL HQ</button>':'<button class="btn go" data-act="gopub">'+(it.team==="ecomm"?"Mark live":"Schedule")+'</button>'); }
   else if(st==="hq"){ k="var(--sched)"; head="Review by MLL HQ"; sub=["Approved by the team",by(it.approvedBy,it.approvedAt)].filter(Boolean).join(" · ");
     if(can&&!cr) acts='<button class="btn" data-act="unhq">Back to review</button><button class="btn stop" data-act="hqno">HQ wants changes</button><button class="btn go" data-act="hqok">HQ approved</button>'; }
   else if(st==="done"){ k="var(--blue)"; head=it.hqAt?"Approved by MLL HQ & Completed":"Completed"; sub=it.hqAt?["MLL HQ approved",by(it.hqBy,it.hqAt)].filter(Boolean).join(" · "):["Approved",by(it.approvedBy,it.approvedAt||it.doneAt)].filter(Boolean).join(" · ");
@@ -1253,6 +1261,9 @@ function renderPublish(){
   const wentOut=it.status==="scheduled"&&it.postAt>0&&it.postAt<=now?it.postAt:now;
   const banner=(k,b,t,extra)=>'<div class="banner" style="--k:'+k+';margin-top:14px"><div><b>'+esc(b)+'</b>'+(t?'<span>'+esc(t)+'</span>':"")+'</div>'+(extra?'<div class="acts">'+extra+'</div>':"")+'</div>';
   $("capWrap").hidden=it.team==="ecomm";
+  if(it.status==="approved"&&needsHQ(it)){   // an MLL product design: next is MLL HQ, not posting
+    setHTML(box,banner("var(--ready)","Approved",["Next: MLL HQ review",it.approvedAt?fmtTime(it.approvedAt):""].filter(Boolean).join(" · "),
+      canP?'<button class="btn sm go" type="button" data-pub="tohq">Send to MLL HQ</button>':"")); return }
   if(it.status==="hq"){   // a product design waiting for MLL HQ
     setHTML(box,banner("var(--sched)","Review by MLL HQ",["Approved by the team",it.approvedAt?fmtTime(it.approvedAt):""].filter(Boolean).join(" · "),
       canP?'<button class="btn sm stop" type="button" data-pub="hqno">HQ wants changes</button><button class="btn sm go" type="button" data-pub="hqok">HQ approved</button>':"")); return }
@@ -1346,6 +1357,8 @@ $("pubInfo").addEventListener("click",e=>{
     $("fStatus").value="approved"; persist(id,{...base,status:"approved",postAt:0,remindedAt:0}); toast("Unscheduled.");
   }else if(act==="undone"){
     reopenDone(id); renderPublish();
+  }else if(act==="tohq"){
+    sendToHQ(id); renderPublish();
   }else if(act==="hqok"){
     hqDecide(id,true); renderPublish();
   }else if(act==="hqno"){
@@ -2176,7 +2189,7 @@ $("desk").addEventListener("click",e=>{
   const a=e.target.closest("[data-act]");
   if(a){
     const act=a.dataset.act;
-    if(["approve","changes","reopen","gopub","undone","hqok","hqno","unhq"].includes(act)&&isCr()){ toast("Only the team that asked for it can do that."); return }
+    if(["approve","changes","reopen","gopub","undone","hqok","hqno","unhq","tohq"].includes(act)&&isCr()){ toast("Only the team that asked for it can do that."); return }
     if(act==="submit"&&isMk()){ toast("The content team sends videos for review."); return }
     if(act==="submit"){ setStatusFor(id,"review"); toast("Sent for review. "+(TEAMS[(items.get(id)||{}).team]||"Marketing")+(((items.get(id)||{}).team==="both")?" get":" gets")+" a notification."); }
     else if(act==="approve"){ const to=approveTo(items.get(id)), dz=to!=="approved"; setStatusFor(id,"approved");
@@ -2187,6 +2200,7 @@ $("desk").addEventListener("click",e=>{
       hqDecide(id,false);
     }
     else if(act==="unhq"){ hqDecide(id,null); }
+    else if(act==="tohq"){ sendToHQ(id); }
     else if(act==="undone"){ reopenDone(id); }
     else if(act==="changes"){
       if(!fbFor(id).filter(f=>!f.done).length){ toast("Write what needs to change in Feedback first."); $("fbText").focus(); return }
