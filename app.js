@@ -1209,17 +1209,23 @@ function renderPublish(){
   if(!editingId){ setHTML(box,'<p class="hint" style="margin-top:12px">Save the item first.</p>'); return }
   const it=items.get(editingId); if(!it) return;
   const latest=vFor(it.id)[0], now=Date.now(), plats=it.platforms.map(p=>pMap[p].s).join(", ");
+  const canP=!readOnly&&mode==="db"&&isMk();
+  // When it actually went out: picked here so a post can be marked late (back-dated). Never in the future.
+  const whenIn=(ms,btn)=>{ const d=new Date(ms); return '<span class="pubpd"><input type="date" id="pubPDate" value="'+ymd(d)+'" max="'+ymd(new Date())+'" aria-label="Date it went out"><input type="time" id="pubPTime" value="'+pad(d.getHours())+":"+pad(d.getMinutes())+'" aria-label="Time it went out"></span>'+(btn||"") };
+  const wentOut=it.status==="scheduled"&&it.postAt>0&&it.postAt<=now?it.postAt:now;
   const banner=(k,b,t,extra)=>'<div class="banner" style="--k:'+k+';margin-top:14px"><div><b>'+esc(b)+'</b>'+(t?'<span>'+esc(t)+'</span>':"")+'</div>'+(extra?'<div class="acts">'+extra+'</div>':"")+'</div>';
   $("capWrap").hidden=it.team==="ecomm";
   if(it.team==="ecomm"){
-    if(it.status==="posted"){ setHTML(box,banner("var(--blue)","Live",it.postedAt?fmtTime(it.postedAt):"",it.postUrl?'<a class="btn sm" href="'+esc(it.postUrl)+'" target="_blank" rel="noopener">Open listing ↗</a>':"")); return }
+    if(it.status==="posted"){ setHTML(box,banner("var(--blue)","Live",it.postedAt?fmtTime(it.postedAt):"",it.postUrl?'<a class="btn sm" href="'+esc(it.postUrl)+'" target="_blank" rel="noopener">Open listing ↗</a>':"")+
+      (canP?'<div class="pubdone pubredate"><span class="hint">Went live</span>'+whenIn(it.postedAt||now,'<button class="btn ghost sm" type="button" data-pub="redate">Change</button>')+'</div>':"")); return }
     if(!["approved","scheduled"].includes(it.status)){ setHTML(box,banner("var(--ink-3)","Not approved yet","")); return }
     setHTML(box,banner("var(--ready)","Approved",plats)+(!readOnly&&mode==="db"&&isMk()
-      ?'<div class="pubdone"><input type="url" id="pubLink" placeholder="Listing link (optional)" aria-label="Link to the live listing"><button class="btn go sm" type="button" data-pub="posted">Mark live</button></div>'
+      ?'<div class="pubdone"><input type="url" id="pubLink" placeholder="Listing link (optional)" aria-label="Link to the live listing">'+whenIn(wentOut)+'<button class="btn go sm" type="button" data-pub="posted">Mark live</button></div>'
       :'<p class="waitnote pubnote">E-commerce marks it live.</p>'));
     return;
   }
-  if(it.status==="posted"){ setHTML(box,banner("var(--blue)","Posted",it.postedAt?fmtTime(it.postedAt):"",it.postUrl?'<a class="btn sm" href="'+esc(it.postUrl)+'" target="_blank" rel="noopener">Open post ↗</a>':"")+statsHtml(it.id)); return }
+  if(it.status==="posted"){ setHTML(box,banner("var(--blue)","Posted",it.postedAt?fmtTime(it.postedAt):"",it.postUrl?'<a class="btn sm" href="'+esc(it.postUrl)+'" target="_blank" rel="noopener">Open post ↗</a>':"")+
+    (canP?'<div class="pubdone pubredate"><span class="hint">Went out</span>'+whenIn(it.postedAt||now,'<button class="btn ghost sm" type="button" data-pub="redate">Change</button>')+'</div>':"")+statsHtml(it.id)); return }
   if(!["approved","scheduled"].includes(it.status)){ setHTML(box,banner("var(--ink-3)","Not approved yet","You can pick a time once it’s approved.")); return }
   const can=!readOnly&&mode==="db"&&isMk(), sch=it.status==="scheduled"&&it.postAt>0, due=sch&&it.postAt<=now;
   const ig=it.platforms.some(p=>["ig","fb"].includes(pMap[p].g)), tt=it.platforms.some(p=>TT_P.includes(p));
@@ -1233,7 +1239,7 @@ function renderPublish(){
       (other.length?'<div class="pg"><span class="pg-l">Other</span><div class="toggles">'+other.map(chk).join("")+'</div></div>':"")+'</div>';
     html+='<div class="pubwhen"><input type="date" id="pubDate" value="'+dv+'" aria-label="Post date"><input type="time" id="pubTime" value="'+tv+'" step="300" aria-label="Post time">'+
       '<button class="btn primary sm" type="button" data-pub="schedule">'+(sch?"Update time":"Schedule")+'</button>'+(sch?'<button class="btn ghost sm" type="button" data-pub="unschedule">Unschedule</button>':"")+'</div>'+
-      '<div class="pubdone"><input type="url" id="pubLink" placeholder="Post link (optional)" aria-label="Link to the live post"><button class="btn go sm" type="button" data-pub="posted">Mark posted</button></div>';
+      '<div class="pubdone"><input type="url" id="pubLink" placeholder="Post link (optional)" aria-label="Link to the live post">'+whenIn(wentOut)+'<button class="btn go sm" type="button" data-pub="posted">Mark posted</button></div>';
   }else html+='<p class="waitnote pubnote">'+(sch?"Marketing posts it at this time.":"Marketing picks the time.")+'</p>';
   const autoOn=!!(metaState&&metaState.connected), job=jobs[it.id]||{}, pics=picPost(it);
   if(it.platforms.length) html+='<div class="aplrow">'+it.platforms.map(p=>{
@@ -1294,9 +1300,17 @@ $("pubInfo").addEventListener("click",e=>{
     persist(id,next); toast((prev.status==="scheduled"?"Moved to ":"Scheduled for ")+postWhen(at)+".");
   }else if(act==="unschedule"){
     $("fStatus").value="approved"; persist(id,{...base,status:"approved",postAt:0,remindedAt:0}); toast("Unscheduled.");
-  }else if(act==="posted"){
+  }else if(act==="posted"||act==="redate"){
+    // The date and time it went out (back-dating allowed, the future not); empty boxes = now
+    const pd=($("pubPDate")||{}).value||"", pt=($("pubPTime")||{}).value||"";
+    const at=pd?new Date(pd+"T"+(pt||"12:00")+":00").getTime():Date.now();
+    if(!(at>0)){ toast("Pick a date."); return }
+    if(at>Date.now()+60000){ toast("That time is still to come. Schedule it instead."); return }
+    if(act==="redate"){ persist(id,{...base,postedAt:at,date:ymd(new Date(at))}); toast((base.team==="ecomm"?"Went live ":"Went out ")+postWhen(at)+"."); return }
     const url=($("pubLink").value||"").trim(); if(url&&!/^https?:\/\/\S+$/i.test(url)){ toast("The link should start with https://"); return }
-    $("fStatus").value="posted"; persist(id,{...base,status:"posted",...stamp("posted",id),postUrl:url||base.postUrl||""}); catMove("hop"); toast(base.team==="ecomm"?"Marked live.":"Marked as posted.");
+    $("fStatus").value="posted"; $("fDate").value=ymd(new Date(at));
+    persist(id,{...base,status:"posted",...stamp("posted",id),postedAt:at,date:ymd(new Date(at)),postUrl:url||base.postUrl||""}); catMove("hop");
+    toast((base.team==="ecomm"?"Marked live, ":"Marked as posted, ")+postWhen(at)+".");
   }
 });
 /* TikTok helpers: the caption to paste and the cover to pick from the phone's photos */
