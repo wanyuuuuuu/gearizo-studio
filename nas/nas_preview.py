@@ -5,7 +5,7 @@ Folders on the NAS share "Marketing Content":
   Content Video/Checking  finished versions waiting for marketing (any file name); a folder named with a
                           GZ code that holds pictures and no video is a picture set (one version)
   Content Video/MLL Approve      final, approved MLL files (moved here after approval)
-  Content Video/Hofmann Approve  the same for Hofmann
+  Content Video/Hofmann Approve  the same for Hofmann (and Content Video/Tayarlo Approve for Tayarlo)
 
 Commands (all print JSON):
   check                 -> reads [{"id","title","status","code"}] on stdin;
@@ -26,19 +26,21 @@ STUDIO = os.path.join(ROOT, "Gearizo", "Content Studio")   # old per-item layout
 CHECKING = os.path.join(ROOT, "Content Video", "Checking")
 APPROVE = os.path.join(ROOT, "Content Video", "MLL Approve")
 OLD_APPROVE = os.path.join(ROOT, "Content Video", "approve")    # its name until 2026-12; nas_sync moves it once
-BRAND_APPROVE = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann Approve")}
+BRAND_APPROVE = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann Approve"),
+                 "tayarlo": os.path.join(ROOT, "Content Video", "Tayarlo Approve")}
 # Brands: everything is dropped in the shared Checking / 口播; approved files and projects are kept per brand.
-BRAND_DIRS = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann")}
+BRAND_DIRS = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann"),
+              "tayarlo": os.path.join(ROOT, "Content Video", "Tayarlo")}
+PREFIX = {"GZ": "mll", "HF": "hofmann", "TY": "tayarlo"}   # code prefix -> brand
 
 
 def brand_of(brand=None, code=None):
-    """The code decides (HF… = Hofmann, GZ… = MLL), so a file can never land in the other brand's folder;
-    the item's brand counts only when it has no code yet."""
+    """The code decides (GZ… = MLL, HF… = Hofmann, TY… = Tayarlo), so a file can never land in another brand's
+    folder; the item's brand counts only when it has no code yet."""
     c = str(code or "").upper()
-    if c.startswith("HF"):
-        return "hofmann"
-    if c.startswith("GZ"):
-        return "mll"
+    for p, b in PREFIX.items():
+        if c.startswith(p):
+            return b
     return brand or "mll"
 
 
@@ -48,7 +50,8 @@ def approve_dir(brand=None, code=None):
 
 def projects_rel(brand=None, code=None):
     """Projects folder relative to the share root."""
-    return os.path.join("Content Video", "Hofmann", "Projects") if brand_of(brand, code) in BRAND_DIRS else os.path.join("Content Video", "Projects")
+    b = brand_of(brand, code)
+    return os.path.join(os.path.relpath(BRAND_DIRS[b], ROOT), "Projects") if b in BRAND_DIRS else os.path.join("Content Video", "Projects")
 HOME = S.DATA
 STATE = os.path.join(HOME, "processed.json")
 PREV = os.path.join(HOME, "previews")
@@ -115,12 +118,12 @@ def norm(t):
     return " " + re.sub(r"[^0-9a-z\u00c0-\uffff]+", " ", str(t).lower()).strip() + " "
 
 
-CODE_IN_NAME = re.compile(r"(?<![a-z0-9])(gz|hf)[-_ ]?0*(\d{1,5})(?![0-9])", re.I)   # GZ = MLL, HF = Hofmann
+CODE_IN_NAME = re.compile(r"(?<![a-z0-9])(gz|hf|ty)[-_ ]?0*(\d{1,5})(?![0-9])", re.I)   # GZ = MLL, HF = Hofmann, TY = Tayarlo
 
 
 def code_num(code):
-    """('GZ', 7) for GZ007, ('HF', 3) for HF003."""
-    m = re.fullmatch(r"(GZ|HF)0*(\d{1,5})", str(code or ""), re.I)
+    """('GZ', 7) for GZ007, ('HF', 3) for HF003, ('TY', 2) for TY002."""
+    m = re.fullmatch(r"(GZ|HF|TY)0*(\d{1,5})", str(code or ""), re.I)
     return (m.group(1).upper(), int(m.group(2))) if m else None
 
 

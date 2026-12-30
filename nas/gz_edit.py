@@ -793,7 +793,7 @@ def handle_talking(docs, put, log, items):
         key = "%s|%d" % (f, st.st_size)
         if seen.get(key, {}).get("n", 0) >= 3 or time.time() - st.st_mtime < 60:     # gave up, or still copying
             continue
-        m = re.match(r"\s*((?:GZ|HF)\s*\d+)", f, re.I)
+        m = re.match(r"\s*((?:GZ|HF|TY)\s*\d+)", f, re.I)
         code = m.group(1).replace(" ", "").upper() if m else ""
         hit = [(k, v) for k, v in items.items() if code and (v.get("code") or "").upper() == code]
         if not hit:

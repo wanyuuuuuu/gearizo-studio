@@ -25,6 +25,7 @@ FILES_DIR = os.path.expanduser("~/.claude/gearizo-nas/feedback-files")
 BRANDS = [
     {"id": "mll", "name": "MLL", "prefix": "GZ", "ai": "Claude", "t7": "MLL", "approve": "Content Video/MLL Approve"},
     {"id": "hofmann", "name": "Hofmann", "prefix": "HF", "ai": "Codex", "t7": "Hofmann", "approve": "Content Video/Hofmann Approve"},
+    {"id": "tayarlo", "name": "Tayarlo", "prefix": "TY", "ai": "Claude", "t7": "Tayarlo", "approve": "Content Video/Tayarlo Approve"},
 ]
 B = {b["id"]: b for b in BRANDS}
 STATUSES = [("idea", "Idea"), ("script", "Scripting"), ("shoot", "Shooting"), ("edit", "Editing"), ("review", "In review"),
@@ -40,7 +41,7 @@ PLATFORMS = [
     ("tiktok", "TikTok", ""), ("shop", "Shopee / Lazada", ""), ("shopee", "Shopee", ""), ("lazada", "Lazada", ""), ("web", "Website", ""),
 ]
 PL = {p[0]: p[1] for p in PLATFORMS}
-CODE = re.compile(r"^(GZ|HF)[-_ ]?0*(\d{1,5})$", re.I)
+CODE = re.compile(r"^(GZ|HF|TY)[-_ ]?0*(\d{1,5})$", re.I)
 
 
 class Stop(Exception):
@@ -137,10 +138,9 @@ def docs(col, item=None):
 
 def brand_of(it):
     c = str(it.get("code") or "").upper()
-    if c.startswith("HF"):
-        return "hofmann"
-    if c.startswith("GZ"):
-        return "mll"
+    for b in BRANDS:
+        if c.startswith(b["prefix"]):
+            return b["id"]
     return it.get("brand") if it.get("brand") in B else "mll"
 
 

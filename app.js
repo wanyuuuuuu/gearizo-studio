@@ -22,8 +22,11 @@ const PLATFORMS=[
   {id:"tiktok",name:"TikTok",s:"TikTok",legacy:1},{id:"shop",name:"Shopee / Lazada",s:"Shop"},
   {id:"shopee",name:"Shopee",s:"Shopee"},{id:"lazada",name:"Lazada",s:"Lazada"},{id:"web",name:"Website",s:"Website"}
 ];
-/* Brands: every item belongs to one (MLL = GZ codes, Hofmann = HF codes). BRANDS_FOR_ALL false = owner-only trial. */
-const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
+/* Brands: every item belongs to one (MLL = GZ codes, Hofmann = HF codes, Tayarlo = TY codes). BRANDS_FOR_ALL false = owner-only trial.
+   approve = the NAS folder its approved files move to (keep in step with nas/nas_preview.py and nas/gz.py). */
+const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ",approve:"Content Video/MLL Approve"},
+  {id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF",approve:"Content Video/Hofmann Approve"},
+  {id:"tayarlo",name:"Tayarlo",short:"TY",c:"#E4447A",prefix:"TY",approve:"Content Video/Tayarlo Approve"}];
 const bMap=Object.fromEntries(BRANDS.map(b=>[b.id,b]));
 const BRANDS_FOR_ALL=true;
 const BRAND_KEY="gearizo-brand-v1";
@@ -124,7 +127,7 @@ function normalize(id,d){
     storyLink:/^https?:\/\/\S+$/i.test(String(d.storyLink||""))?String(d.storyLink).slice(0,500):"", storyAt:Number(d.storyAt)||0, storyBy:String(d.storyBy||""),
     storyProduct:/^[a-z0-9][a-z0-9-]{0,200}$/i.test(String(d.storyProduct||""))?String(d.storyProduct):"", storyFrom:["web","shopee","other"].includes(d.storyFrom)?d.storyFrom:"",
     createdBy:String(d.createdBy||""), created:Number(d.created)||0,
-    code:/^(GZ|HF)\d{3,5}$/.test(String(d.code||""))?String(d.code):""};
+    code:/^(GZ|HF|TY)\d{3,5}$/.test(String(d.code||""))?String(d.code):""};
 }
 /* Each item gets a short code (GZ001, GZ002…) to put in video file names */
 const codeNum=(c,pre)=>{ const m=new RegExp("^"+(pre||"GZ")+"(\\d+)$").exec(c||""); return m?Number(m[1]):0 };
@@ -866,9 +869,12 @@ if($("lbMark")) $("lbMark").onclick=async()=>{
 /* NAS (UGREEN DXP2800, share "Marketing Content"). Each item has a folder the preview job watches. */
 const NAS_MAC="/Volumes/Marketing Content/", NAS_SMB="smb://TAYARLO-DXP2800.local/Marketing%20Content/";
 const NAS_CHECKING="Content Video/Checking", NAS_APPROVE="Content Video/MLL Approve";
+// The code decides the brand's folder (GZ… MLL, HF… Hofmann, TY… Tayarlo); the brand field only before a code exists
+const brandOfCode=it=>{ const c=String((it&&it.code)||"").toUpperCase(), b=BRANDS.find(x=>c.startsWith(x.prefix)); return b?b.id:(it&&bMap[it.brand]?it.brand:"mll") };
+const approveRel=it=>(bMap[brandOfCode(it)]||bMap.mll).approve||NAS_APPROVE;
 const smbUrl=rel=>NAS_SMB+rel.split("/").map(encodeURIComponent).join("/");
 function nasBoxHtml(it){
-  const mk=isMk(), rel=mk?(/^HF/.test(it.code||"")||(!it.code&&it.brand==="hofmann")?"Content Video/Hofmann Approve":NAS_APPROVE):NAS_CHECKING, isD=it.type==="design";
+  const mk=isMk(), rel=mk?approveRel(it):NAS_CHECKING, isD=it.type==="design";
   const nextN=((vFor(it.id)[0]||{n:0}).n)+1, base=(it.code?it.code+" ":"")+fileSafe(it.title), vname=base+" v"+nextN, cname=base+" cover";
   const hint=mk?"When you approve, the "+(isD?"picture folder":"file")+" moves from Checking to this folder within about 15 minutes."
     :isD?"Make a folder with this name in Checking and put the pictures in it (no video). Within about 5 minutes they are added here as v"+nextN+" and sent for review. To send changes, rename the folder to the next version, or replace the pictures in it. Once approved, the folder moves to "+(it.brand==="hofmann"?"Hofmann Approve":"MLL Approve")+"."
@@ -1797,7 +1803,7 @@ function renderSocial(){
   const m=metaState;
   if(!m){ $("socialLine").textContent="Checking…"; $("socialSetup").hidden=true; $("socialActs").innerHTML=""; loadMeta(); return }
   const on=!!m.connected;
-  const brandNote=brandsOn()?'<br><span class="hint">These accounts are MLL’s. Hofmann isn’t connected yet (Shu Xian connects it later); until then Hofmann posts are posted by hand.</span>':"";
+  const brandNote=brandsOn()?'<br><span class="hint">These accounts are MLL’s. Hofmann and Tayarlo aren’t connected yet; until then their posts are posted by hand.</span>':"";
   $("socialLine").innerHTML=(on?'<b class="ok">✓ Connected</b> '+esc([m.page,m.ig?"@"+m.ig:""].filter(Boolean).join(" · "))+(m.error?'<br><span class="err">'+esc(m.error)+'</span>':"")
     :(m.error?'<span class="err">'+esc(m.error)+'</span>':"Not connected. Once connected, Reels and Facebook posts go out by themselves."))+brandNote;
   $("socialSetup").hidden=on;
@@ -2193,7 +2199,7 @@ $("desk").addEventListener("click",e=>{
     if(act==="submit"&&isMk()){ toast("The content team sends videos for review."); return }
     if(act==="submit"){ setStatusFor(id,"review"); toast("Sent for review. "+(TEAMS[(items.get(id)||{}).team]||"Marketing")+(((items.get(id)||{}).team==="both")?" get":" gets")+" a notification."); }
     else if(act==="approve"){ const to=approveTo(items.get(id)), dz=to!=="approved"; setStatusFor(id,"approved");
-      toast((to==="hq"?"Approved. Now it waits for MLL HQ":"Approved")+". The "+(dz||(items.get(id)||{}).type==="design"?"pictures move":"file moves")+" to "+((items.get(id)||{}).brand==="hofmann"?"Hofmann Approve":"MLL Approve")+" shortly."); }
+      toast((to==="hq"?"Approved. Now it waits for MLL HQ":"Approved")+". The "+(dz||(items.get(id)||{}).type==="design"?"pictures move":"file moves")+" to "+approveRel(items.get(id)||{}).split("/").pop()+" shortly."); }
     else if(act==="hqok"){ hqDecide(id,true); }
     else if(act==="hqno"){
       if(!fbFor(id).filter(f=>!f.done).length){ toast("Write what MLL HQ wants changed in Feedback first."); $("fbText").focus(); return }
