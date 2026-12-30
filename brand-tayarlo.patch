@@ -1,0 +1,276 @@
+From 14e85b8d62188c69ef89f078783ede032c8de58f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 10:06:19 +0800
+Subject: [PATCH] Brand: Tayarlo (TY codes)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A third brand next to MLL (GZ) and Hofmann (HF): Tayarlo, codes TY001,
+TY002 … It is in the Brand field and the brand switch (pink). The code
+decides the NAS folders as for the others: approved files move to
+Content Video/Tayarlo Approve (created when first needed), 口播 projects go
+under Content Video/Tayarlo/Projects. Tayarlo has no connected accounts yet,
+so its posts are posted by hand and auto-post never sends them on
+Gearizo's accounts. supabase/brand-codes.sql now gives TY codes (run it
+once in the SQL Editor). v96.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Ce28WGX8U58BnG6ySauBCs
+---
+ app.js                   | 18 ++++++++++++------
+ config.js                |  2 +-
+ index.html               |  2 +-
+ nas/autopost.py          |  4 ++--
+ nas/gz.py                | 10 +++++-----
+ nas/gz_edit.py           |  2 +-
+ nas/nas_preview.py       | 29 ++++++++++++++++-------------
+ supabase/brand-codes.sql |  7 ++++---
+ 8 files changed, 42 insertions(+), 32 deletions(-)
+
+diff --git a/app.js b/app.js
+index 65b184c..2cd9b0c 100644
+--- a/app.js
++++ b/app.js
+@@ -22,8 +22,11 @@ const PLATFORMS=[
+   {id:"tiktok",name:"TikTok",s:"TikTok",legacy:1},{id:"shop",name:"Shopee / Lazada",s:"Shop"},
+   {id:"shopee",name:"Shopee",s:"Shopee"},{id:"lazada",name:"Lazada",s:"Lazada"},{id:"web",name:"Website",s:"Website"}
+ ];
+-/* Brands: every item belongs to one (MLL = GZ codes, Hofmann = HF codes). BRANDS_FOR_ALL false = owner-only trial. */
+-const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ"},{id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF"}];
++/* Brands: every item belongs to one (MLL = GZ codes, Hofmann = HF codes, Tayarlo = TY codes). BRANDS_FOR_ALL false = owner-only trial.
++   approve = the NAS folder its approved files move to (keep in step with nas/nas_preview.py and nas/gz.py). */
++const BRANDS=[{id:"mll",name:"MLL",short:"MLL",c:"#125F4E",prefix:"GZ",approve:"Content Video/MLL Approve"},
++  {id:"hofmann",name:"Hofmann",short:"HF",c:"#C8102E",prefix:"HF",approve:"Content Video/Hofmann Approve"},
++  {id:"tayarlo",name:"Tayarlo",short:"TY",c:"#E4447A",prefix:"TY",approve:"Content Video/Tayarlo Approve"}];
+ const bMap=Object.fromEntries(BRANDS.map(b=>[b.id,b]));
+ const BRANDS_FOR_ALL=true;
+ const BRAND_KEY="gearizo-brand-v1";
+@@ -124,7 +127,7 @@ function normalize(id,d){
+     storyLink:/^https?:\/\/\S+$/i.test(String(d.storyLink||""))?String(d.storyLink).slice(0,500):"", storyAt:Number(d.storyAt)||0, storyBy:String(d.storyBy||""),
+     storyProduct:/^[a-z0-9][a-z0-9-]{0,200}$/i.test(String(d.storyProduct||""))?String(d.storyProduct):"", storyFrom:["web","shopee","other"].includes(d.storyFrom)?d.storyFrom:"",
+     createdBy:String(d.createdBy||""), created:Number(d.created)||0,
+-    code:/^(GZ|HF)\d{3,5}$/.test(String(d.code||""))?String(d.code):""};
++    code:/^(GZ|HF|TY)\d{3,5}$/.test(String(d.code||""))?String(d.code):""};
+ }
+ /* Each item gets a short code (GZ001, GZ002…) to put in video file names */
+ const codeNum=(c,pre)=>{ const m=new RegExp("^"+(pre||"GZ")+"(\\d+)$").exec(c||""); return m?Number(m[1]):0 };
+@@ -866,9 +869,12 @@ if($("lbMark")) $("lbMark").onclick=async()=>{
+ /* NAS (UGREEN DXP2800, share "Marketing Content"). Each item has a folder the preview job watches. */
+ const NAS_MAC="/Volumes/Marketing Content/", NAS_SMB="smb://TAYARLO-DXP2800.local/Marketing%20Content/";
+ const NAS_CHECKING="Content Video/Checking", NAS_APPROVE="Content Video/MLL Approve";
++// The code decides the brand's folder (GZ… MLL, HF… Hofmann, TY… Tayarlo); the brand field only before a code exists
++const brandOfCode=it=>{ const c=String((it&&it.code)||"").toUpperCase(), b=BRANDS.find(x=>c.startsWith(x.prefix)); return b?b.id:(it&&bMap[it.brand]?it.brand:"mll") };
++const approveRel=it=>(bMap[brandOfCode(it)]||bMap.mll).approve||NAS_APPROVE;
+ const smbUrl=rel=>NAS_SMB+rel.split("/").map(encodeURIComponent).join("/");
+ function nasBoxHtml(it){
+-  const mk=isMk(), rel=mk?(/^HF/.test(it.code||"")||(!it.code&&it.brand==="hofmann")?"Content Video/Hofmann Approve":NAS_APPROVE):NAS_CHECKING, isD=it.type==="design";
++  const mk=isMk(), rel=mk?approveRel(it):NAS_CHECKING, isD=it.type==="design";
+   const nextN=((vFor(it.id)[0]||{n:0}).n)+1, base=(it.code?it.code+" ":"")+fileSafe(it.title), vname=base+" v"+nextN, cname=base+" cover";
+   const hint=mk?"When you approve, the "+(isD?"picture folder":"file")+" moves from Checking to this folder within about 15 minutes."
+     :isD?"Make a folder with this name in Checking and put the pictures in it (no video). Within about 5 minutes they are added here as v"+nextN+" and sent for review. To send changes, rename the folder to the next version, or replace the pictures in it. Once approved, the folder moves to "+(it.brand==="hofmann"?"Hofmann Approve":"MLL Approve")+"."
+@@ -1797,7 +1803,7 @@ function renderSocial(){
+   const m=metaState;
+   if(!m){ $("socialLine").textContent="Checking…"; $("socialSetup").hidden=true; $("socialActs").innerHTML=""; loadMeta(); return }
+   const on=!!m.connected;
+-  const brandNote=brandsOn()?'<br><span class="hint">These accounts are MLL’s. Hofmann isn’t connected yet (Shu Xian connects it later); until then Hofmann posts are posted by hand.</span>':"";
++  const brandNote=brandsOn()?'<br><span class="hint">These accounts are MLL’s. Hofmann and Tayarlo aren’t connected yet; until then their posts are posted by hand.</span>':"";
+   $("socialLine").innerHTML=(on?'<b class="ok">✓ Connected</b> '+esc([m.page,m.ig?"@"+m.ig:""].filter(Boolean).join(" · "))+(m.error?'<br><span class="err">'+esc(m.error)+'</span>':"")
+     :(m.error?'<span class="err">'+esc(m.error)+'</span>':"Not connected. Once connected, Reels and Facebook posts go out by themselves."))+brandNote;
+   $("socialSetup").hidden=on;
+@@ -2193,7 +2199,7 @@ $("desk").addEventListener("click",e=>{
+     if(act==="submit"&&isMk()){ toast("The content team sends videos for review."); return }
+     if(act==="submit"){ setStatusFor(id,"review"); toast("Sent for review. "+(TEAMS[(items.get(id)||{}).team]||"Marketing")+(((items.get(id)||{}).team==="both")?" get":" gets")+" a notification."); }
+     else if(act==="approve"){ const to=approveTo(items.get(id)), dz=to!=="approved"; setStatusFor(id,"approved");
+-      toast((to==="hq"?"Approved. Now it waits for MLL HQ":"Approved")+". The "+(dz||(items.get(id)||{}).type==="design"?"pictures move":"file moves")+" to "+((items.get(id)||{}).brand==="hofmann"?"Hofmann Approve":"MLL Approve")+" shortly."); }
++      toast((to==="hq"?"Approved. Now it waits for MLL HQ":"Approved")+". The "+(dz||(items.get(id)||{}).type==="design"?"pictures move":"file moves")+" to "+approveRel(items.get(id)||{}).split("/").pop()+" shortly."); }
+     else if(act==="hqok"){ hqDecide(id,true); }
+     else if(act==="hqno"){
+       if(!fbFor(id).filter(f=>!f.done).length){ toast("Write what MLL HQ wants changed in Feedback first."); $("fbText").focus(); return }
+diff --git a/config.js b/config.js
+index 1d69d43..67b6ada 100644
+--- a/config.js
++++ b/config.js
+@@ -6,5 +6,5 @@ window.GZ_CONFIG = {
+   // SHA-256 of the studio owner's email (so the email itself is not public)
+   ownerEmailSha256: "6e6f33bab5bbf2fd62cde03a1cf40cba382d574c995db1fbbc3b0ce5dcc01f21",
+   vapidPublicKey: "BDktANBIHSIz7yWOwdxc3uq34SUcf9_xO6Kc5km1LQo7kymwZzdc9ONNwJhiZUT69BJsyjtJQZD9p49Tg1hHaQM",
+-  version: "95"
++  version: "96"
+ };
+diff --git a/index.html b/index.html
+index 541dd67..bef6e21 100644
+--- a/index.html
++++ b/index.html
+@@ -1999,7 +1999,7 @@ dialog#temple::backdrop{background:#2A0A0B}
+       <section id="pPlan" role="tabpanel" aria-labelledby="tPlan">
+         <div class="formgrid">
+           <div class="f"><span class="lab">Type</span><div class="toggles" id="fType" role="radiogroup" aria-label="Type"><label><input type="radio" name="itype" value="video"><span>Video</span></label><label><input type="radio" name="itype" value="design"><span>Design</span></label></div></div>
+-          <div class="f" id="fBrandWrap" hidden><label for="fBrand">Brand</label><select id="fBrand"><option value="mll">MLL (GZ codes)</option><option value="hofmann">Hofmann (HF codes)</option></select></div>
++          <div class="f" id="fBrandWrap" hidden><label for="fBrand">Brand</label><select id="fBrand"><option value="mll">MLL (GZ codes)</option><option value="hofmann">Hofmann (HF codes)</option><option value="tayarlo">Tayarlo (TY codes)</option></select></div>
+           <div class="f" id="fTeamWrap"><label for="fTeam">Team</label><select id="fTeam"><option value="marketing">Marketing</option><option value="ecomm">E-commerce</option><option value="both">E-com &amp; Marketing</option></select></div>
+           <div class="f"><label for="fSeries">Series</label><select id="fSeries"></select></div>
+           <div class="f"><label for="fStatus">Status</label><select id="fStatus"></select></div>
+diff --git a/nas/autopost.py b/nas/autopost.py
+index 6b39591..f200492 100644
+--- a/nas/autopost.py
++++ b/nas/autopost.py
+@@ -635,9 +635,9 @@ CONNECTED_BRANDS = ("mll",)   # the connected Meta / TikTok accounts are Gearizo
+ 
+ def brand_items(items):
+     """Only items whose brand owns the connected accounts. A Hofmann item must never go out on Gearizo's accounts."""
+-    def ok(v):   # both the code (HF… = Hofmann) and the brand field must belong to a connected brand
++    def ok(v):   # both the code (HF… = Hofmann, TY… = Tayarlo) and the brand field must belong to a connected brand
+         c = str(v.get("code") or "").upper()
+-        by_code = "hofmann" if c.startswith("HF") else "mll"
++        by_code = "hofmann" if c.startswith("HF") else "tayarlo" if c.startswith("TY") else "mll"
+         return by_code in CONNECTED_BRANDS and (v.get("brand") or "mll") in CONNECTED_BRANDS
+     return {k: v for k, v in items.items() if ok(v)}
+ 
+diff --git a/nas/gz.py b/nas/gz.py
+index 906badb..156e687 100644
+--- a/nas/gz.py
++++ b/nas/gz.py
+@@ -25,6 +25,7 @@ FILES_DIR = os.path.expanduser("~/.claude/gearizo-nas/feedback-files")
+ BRANDS = [
+     {"id": "mll", "name": "MLL", "prefix": "GZ", "ai": "Claude", "t7": "MLL", "approve": "Content Video/MLL Approve"},
+     {"id": "hofmann", "name": "Hofmann", "prefix": "HF", "ai": "Codex", "t7": "Hofmann", "approve": "Content Video/Hofmann Approve"},
++    {"id": "tayarlo", "name": "Tayarlo", "prefix": "TY", "ai": "Claude", "t7": "Tayarlo", "approve": "Content Video/Tayarlo Approve"},
+ ]
+ B = {b["id"]: b for b in BRANDS}
+ STATUSES = [("idea", "Idea"), ("script", "Scripting"), ("shoot", "Shooting"), ("edit", "Editing"), ("review", "In review"),
+@@ -40,7 +41,7 @@ PLATFORMS = [
+     ("tiktok", "TikTok", ""), ("shop", "Shopee / Lazada", ""), ("shopee", "Shopee", ""), ("lazada", "Lazada", ""), ("web", "Website", ""),
+ ]
+ PL = {p[0]: p[1] for p in PLATFORMS}
+-CODE = re.compile(r"^(GZ|HF)[-_ ]?0*(\d{1,5})$", re.I)
++CODE = re.compile(r"^(GZ|HF|TY)[-_ ]?0*(\d{1,5})$", re.I)
+ 
+ 
+ class Stop(Exception):
+@@ -137,10 +138,9 @@ def docs(col, item=None):
+ 
+ def brand_of(it):
+     c = str(it.get("code") or "").upper()
+-    if c.startswith("HF"):
+-        return "hofmann"
+-    if c.startswith("GZ"):
+-        return "mll"
++    for b in BRANDS:
++        if c.startswith(b["prefix"]):
++            return b["id"]
+     return it.get("brand") if it.get("brand") in B else "mll"
+ 
+ 
+diff --git a/nas/gz_edit.py b/nas/gz_edit.py
+index 8134dcc..cf21df0 100644
+--- a/nas/gz_edit.py
++++ b/nas/gz_edit.py
+@@ -793,7 +793,7 @@ def handle_talking(docs, put, log, items):
+         key = "%s|%d" % (f, st.st_size)
+         if seen.get(key, {}).get("n", 0) >= 3 or time.time() - st.st_mtime < 60:     # gave up, or still copying
+             continue
+-        m = re.match(r"\s*((?:GZ|HF)\s*\d+)", f, re.I)
++        m = re.match(r"\s*((?:GZ|HF|TY)\s*\d+)", f, re.I)
+         code = m.group(1).replace(" ", "").upper() if m else ""
+         hit = [(k, v) for k, v in items.items() if code and (v.get("code") or "").upper() == code]
+         if not hit:
+diff --git a/nas/nas_preview.py b/nas/nas_preview.py
+index 7655646..8c48ba3 100644
+--- a/nas/nas_preview.py
++++ b/nas/nas_preview.py
+@@ -5,7 +5,7 @@ Folders on the NAS share "Marketing Content":
+   Content Video/Checking  finished versions waiting for marketing (any file name); a folder named with a
+                           GZ code that holds pictures and no video is a picture set (one version)
+   Content Video/MLL Approve      final, approved MLL files (moved here after approval)
+-  Content Video/Hofmann Approve  the same for Hofmann
++  Content Video/Hofmann Approve  the same for Hofmann (and Content Video/Tayarlo Approve for Tayarlo)
+ 
+ Commands (all print JSON):
+   check                 -> reads [{"id","title","status","code"}] on stdin;
+@@ -26,19 +26,21 @@ STUDIO = os.path.join(ROOT, "Gearizo", "Content Studio")   # old per-item layout
+ CHECKING = os.path.join(ROOT, "Content Video", "Checking")
+ APPROVE = os.path.join(ROOT, "Content Video", "MLL Approve")
+ OLD_APPROVE = os.path.join(ROOT, "Content Video", "approve")    # its name until 2026-12; nas_sync moves it once
+-BRAND_APPROVE = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann Approve")}
++BRAND_APPROVE = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann Approve"),
++                 "tayarlo": os.path.join(ROOT, "Content Video", "Tayarlo Approve")}
+ # Brands: everything is dropped in the shared Checking / 口播; approved files and projects are kept per brand.
+-BRAND_DIRS = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann")}
++BRAND_DIRS = {"hofmann": os.path.join(ROOT, "Content Video", "Hofmann"),
++              "tayarlo": os.path.join(ROOT, "Content Video", "Tayarlo")}
++PREFIX = {"GZ": "mll", "HF": "hofmann", "TY": "tayarlo"}   # code prefix -> brand
+ 
+ 
+ def brand_of(brand=None, code=None):
+-    """The code decides (HF… = Hofmann, GZ… = MLL), so a file can never land in the other brand's folder;
+-    the item's brand counts only when it has no code yet."""
++    """The code decides (GZ… = MLL, HF… = Hofmann, TY… = Tayarlo), so a file can never land in another brand's
++    folder; the item's brand counts only when it has no code yet."""
+     c = str(code or "").upper()
+-    if c.startswith("HF"):
+-        return "hofmann"
+-    if c.startswith("GZ"):
+-        return "mll"
++    for p, b in PREFIX.items():
++        if c.startswith(p):
++            return b
+     return brand or "mll"
+ 
+ 
+@@ -48,7 +50,8 @@ def approve_dir(brand=None, code=None):
+ 
+ def projects_rel(brand=None, code=None):
+     """Projects folder relative to the share root."""
+-    return os.path.join("Content Video", "Hofmann", "Projects") if brand_of(brand, code) in BRAND_DIRS else os.path.join("Content Video", "Projects")
++    b = brand_of(brand, code)
++    return os.path.join(os.path.relpath(BRAND_DIRS[b], ROOT), "Projects") if b in BRAND_DIRS else os.path.join("Content Video", "Projects")
+ HOME = S.DATA
+ STATE = os.path.join(HOME, "processed.json")
+ PREV = os.path.join(HOME, "previews")
+@@ -115,12 +118,12 @@ def norm(t):
+     return " " + re.sub(r"[^0-9a-z\u00c0-\uffff]+", " ", str(t).lower()).strip() + " "
+ 
+ 
+-CODE_IN_NAME = re.compile(r"(?<![a-z0-9])(gz|hf)[-_ ]?0*(\d{1,5})(?![0-9])", re.I)   # GZ = MLL, HF = Hofmann
++CODE_IN_NAME = re.compile(r"(?<![a-z0-9])(gz|hf|ty)[-_ ]?0*(\d{1,5})(?![0-9])", re.I)   # GZ = MLL, HF = Hofmann, TY = Tayarlo
+ 
+ 
+ def code_num(code):
+-    """('GZ', 7) for GZ007, ('HF', 3) for HF003."""
+-    m = re.fullmatch(r"(GZ|HF)0*(\d{1,5})", str(code or ""), re.I)
++    """('GZ', 7) for GZ007, ('HF', 3) for HF003, ('TY', 2) for TY002."""
++    m = re.fullmatch(r"(GZ|HF|TY)0*(\d{1,5})", str(code or ""), re.I)
+     return (m.group(1).upper(), int(m.group(2))) if m else None
+ 
+ 
+diff --git a/supabase/brand-codes.sql b/supabase/brand-codes.sql
+index 9052ca3..490bdf0 100644
+--- a/supabase/brand-codes.sql
++++ b/supabase/brand-codes.sql
+@@ -1,4 +1,5 @@
+--- Gearizo: content codes per brand. MLL items keep GZ001, GZ002 …; Hofmann items get HF001, HF002 …
++-- Gearizo: content codes per brand. MLL items keep GZ001, GZ002 …; Hofmann items get HF001, HF002 …;
++-- Tayarlo items get TY001, TY002 …
+ -- Unique across all teams. A code never changes once given, because NAS files are named with it. Safe to run again.
+ -- Run in Supabase: SQL Editor → New query → paste → Run.
+ create or replace function public.items_code() returns trigger
+@@ -7,13 +8,13 @@ declare n int; p text;
+ begin
+   if new.collection <> 'items' then return new; end if;
+   -- an item that already has a code keeps it
+-  if tg_op = 'UPDATE' and coalesce(old.data ->> 'code', '') ~ '^(GZ|HF)[0-9]{3,5}$' then
++  if tg_op = 'UPDATE' and coalesce(old.data ->> 'code', '') ~ '^(GZ|HF|TY)[0-9]{3,5}$' then
+     if new.data ->> 'code' is distinct from old.data ->> 'code' then
+       new.data := jsonb_set(new.data, '{code}', to_jsonb(old.data ->> 'code'));
+     end if;
+     return new;
+   end if;
+-  p := case when new.data ->> 'brand' = 'hofmann' then 'HF' else 'GZ' end;
++  p := case new.data ->> 'brand' when 'hofmann' then 'HF' when 'tayarlo' then 'TY' else 'GZ' end;
+   -- keep the code the app chose when it has the brand's prefix and no other item has it
+   if coalesce(new.data ->> 'code', '') ~ ('^' || p || '[0-9]{3,5}$') and not exists (
+        select 1 from public.docs where collection = 'items' and id <> new.id and data ->> 'code' = new.data ->> 'code') then
+-- 
+2.43.0
+
